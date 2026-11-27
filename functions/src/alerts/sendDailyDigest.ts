@@ -395,7 +395,7 @@ export const sendDailyDigest = onSchedule(
      * llevaba activo en los dos proyectos desde entonces.
      *
      * Hoy hay tres programadas —este resumen, el recordatorio de devolución de
-     * las 17:00 y el barrido de la AEAT, que solo está en desarrollo—, o sea
+     * las 10:00 y el barrido de la AEAT, que solo está en desarrollo—, o sea
      * dos trabajos en producción y tres en desarrollo.
      *
      * Va **fuera del `try` del resumen**: que falle el correo no puede dejar

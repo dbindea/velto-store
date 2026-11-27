@@ -108,13 +108,14 @@ export {
 export { sendDailyDigest, previewDailyDigest } from './alerts/sendDailyDigest';
 
 /**
- * El aviso de las 17:00 con el WhatsApp ya redactado para quien devuelve mañana.
+ * El aviso de las 10:00 con el WhatsApp ya redactado para quien devuelve mañana.
  *
- * ⚠️ **No es el resumen con otra hora.** Aquél cuenta lo que hay que preparar;
- * éste trae el mensaje que hay que mandarle a una persona, y la hora es parte de
- * la petición: la tarde de antes es la última en la que se puede vender una
- * prórroga. Por Telegram, porque el correo no suena y este aviso caduca en unas
- * horas.
+ * ⚠️ **No es el resumen con otra hora**, aunque desde el 27 de noviembre de 2026
+ * salgan a una hora de distancia. Aquél cuenta por correo lo que hay que
+ * preparar; éste trae por Telegram el mensaje que hay que mandarle a una
+ * persona. Sale **el día antes** porque es cuando se puede vender una prórroga,
+ * y por la mañana para que quede jornada por delante — a las 17:00 una prórroga
+ * que necesita una llamada de vuelta se quedaba sin día hábil.
  */
 export { sendReturnReminders, previewReturnReminders } from './alerts/sendReturnReminders';
 

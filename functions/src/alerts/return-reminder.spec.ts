@@ -12,9 +12,21 @@ import {
   mensajeParaCliente,
   mensajeRecordatorio,
   nombreDePila,
+  saludoDe,
   telefonoParaWhatsapp,
   type DevolucionManana
 } from './return-reminder';
+
+/**
+ * Las 10:00 de Madrid, que es la hora a la que sale lo programado desde el 27
+ * de noviembre de 2026.
+ *
+ * ⚠️ **Va explícito en todo test que mire el saludo, y no es manía.** Por
+ * defecto el compositor usa `new Date()`, así que una aserción sobre «Buenos
+ * días» pasaría por la mañana y fallaría por la tarde: un test que depende de
+ * la hora a la que se lanza no afirma nada.
+ */
+const A_LAS_DIEZ = new Date('2026-11-27T09:00:00Z');
 
 const base: DevolucionManana = {
   reservationId: 'aNzwyUgxYs3ghxhx2N7X',
@@ -87,10 +99,44 @@ describe('telefonoParaWhatsapp', () => {
   });
 });
 
+/**
+ * ⚠️ **El saludo dependía de la programación SIN DECIRLO.** Estaba escrito a
+ * mano —«Buenas tardes»— cuando el aviso salía a las 17:00, y al moverlo a las
+ * 10:00 el WhatsApp del cliente habría empezado saludando a una hora que no
+ * era. Es el tipo de frase que se queda falsa cuando alguien cambia un `cron`.
+ */
+describe('saludoDe', () => {
+  it('saluda según la hora de MADRID, no la del contenedor', () => {
+    // 09:00Z en noviembre son las 10:00 en Madrid: la hora de lo programado.
+    expect(saludoDe(new Date('2026-11-27T09:00:00Z'))).toBe('Buenos días');
+    // Y en julio son las 11:00 allí, que sigue siendo por la mañana.
+    expect(saludoDe(new Date('2026-07-15T09:00:00Z'))).toBe('Buenos días');
+    // 16:00Z = 17:00 en Madrid, la hora a la que salía antes.
+    expect(saludoDe(new Date('2026-11-27T16:00:00Z'))).toBe('Buenas tardes');
+  });
+
+  it('cambia a las 15:00 de Madrid, no antes', () => {
+    expect(saludoDe(new Date('2026-11-27T13:59:00Z'))).toBe('Buenos días');
+    expect(saludoDe(new Date('2026-11-27T14:00:00Z'))).toBe('Buenas tardes');
+  });
+
+  /**
+   * ⚠️ **El ensayo no puede saludar distinto según el mes.** `diaDeReferencia()`
+   * parte del **mediodía UTC**, que son las 13:00 en Madrid en invierno y las
+   * 14:00 en verano. Con la raya puesta en las 14:00 —que es lo primero que uno
+   * escribe— el mismo `previewReturnReminders` habría dicho «Buenos días» en
+   * enero y «Buenas tardes» en julio.
+   */
+  it('la vista previa saluda igual en las dos mitades del año', () => {
+    expect(saludoDe(new Date('2026-01-15T12:00:00Z'))).toBe('Buenos días');
+    expect(saludoDe(new Date('2026-07-15T12:00:00Z'))).toBe('Buenos días');
+  });
+});
+
 describe('mensajeParaCliente', () => {
   it('dice la hora, el coche y el lugar, y pide la prórroga', () => {
-    const m = mensajeParaCliente(base);
-    expect(m).toContain('Buenas tardes Juan,');
+    const m = mensajeParaCliente(base, A_LAS_DIEZ);
+    expect(m).toContain('Buenos días Juan,');
     expect(m).toContain('Mañana a las 10:00 finaliza la reserva del Renault Mégane.');
     expect(m).toContain('Si deseas prolongarla, escríbeme y formalizamos la prórroga.');
     expect(m).toContain('quedamos a esa hora en Oficinas Velto - Arganda');
@@ -151,8 +197,9 @@ describe('mensajeParaCliente', () => {
   });
 
   it('sin nombre saluda igual, sin un hueco detrás', () => {
-    const m = mensajeParaCliente({ ...base, cliente: '' });
-    expect(m.startsWith('Buenas tardes,')).toBe(true);
+    const m = mensajeParaCliente({ ...base, cliente: '' }, A_LAS_DIEZ);
+    expect(m.startsWith('Buenos días,')).toBe(true);
+    expect(m).not.toContain('días ,');
   });
 
   /**
@@ -198,17 +245,30 @@ describe('mensajeRecordatorio', () => {
    * tocándolo, y sin él habría que seleccionar tres párrafos a mano en un móvil.
    */
   it('mete el texto del cliente en un bloque que se copia', () => {
-    const m = mensajeRecordatorio(base, base_url);
+    const m = mensajeRecordatorio(base, base_url, A_LAS_DIEZ);
     expect(m).toContain('<pre>');
     expect(m).toContain('</pre>');
     const dentro = m.slice(m.indexOf('<pre>') + 5, m.indexOf('</pre>'));
-    expect(dentro).toBe(mensajeParaCliente(base));
+    expect(dentro).toBe(mensajeParaCliente(base, A_LAS_DIEZ));
+  });
+
+  /**
+   * ⚠️ **El saludo tiene que llegar hasta el bloque, y el instante va hasta
+   * aquí para eso.** Compuesto el aviso a las diez, lo que se copia empieza por
+   * «Buenos días»: si `mensajeRecordatorio` se olvidara de pasar la hora, el
+   * cliente leería «Buenas tardes» por la mañana y los tests de arriba —que
+   * llaman al compositor directamente— seguirían verdes.
+   */
+  it('el bloque sale con el saludo de la hora a la que se compone', () => {
+    expect(mensajeRecordatorio(base, base_url, A_LAS_DIEZ)).toContain('Buenos días Juan,');
+    const tarde = mensajeRecordatorio(base, base_url, new Date('2026-11-27T16:00:00Z'));
+    expect(tarde).toContain('Buenas tardes Juan,');
   });
 
   it('el enlace de WhatsApp lleva el mismo texto que el bloque', () => {
-    const m = mensajeRecordatorio(base, base_url);
+    const m = mensajeRecordatorio(base, base_url, A_LAS_DIEZ);
     expect(m).toContain('https://wa.me/34600111222?text=');
-    const codificado = encodeURIComponent(mensajeParaCliente(base));
+    const codificado = encodeURIComponent(mensajeParaCliente(base, A_LAS_DIEZ));
     expect(m).toContain(codificado);
   });
 

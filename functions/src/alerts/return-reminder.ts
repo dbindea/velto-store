@@ -29,6 +29,15 @@
 
 import { esc } from './telegram';
 import { formatPhone } from '../public/booking-request-core';
+/*
+ * ⚠️ **La hora se pide prestada, no se vuelve a calcular.** Solo hace falta
+ * saber si es por la mañana o por la tarde **en Madrid**, y `horaEn()` ya lo
+ * resuelve con la zona del negocio. Un segundo `Intl.DateTimeFormat` aquí sería
+ * la tercera copia de la misma aritmética en el proyecto, que es justo lo que
+ * `daily-digest` documenta como la forma de nacer del siguiente fallo. El módulo
+ * es puro y sin Firestore, así que importarlo no arrastra nada.
+ */
+import { horaEn } from './daily-digest';
 
 /** Una devolución de mañana, ya con todo lo que hace falta para redactar. */
 export interface DevolucionManana {
@@ -78,13 +87,13 @@ export interface DevolucionManana {
  *
  * ⚠️ **Solo el primero, y es lo único que hace falta.** El snapshot guarda el
  * nombre completo —«Maria Lopez de la Torre»— y un WhatsApp que empieza por
- * «Buenas tardes Maria Lopez de la Torre» se lee como una carta de un banco.
+ * «Buenos días Maria Lopez de la Torre» se lee como una carta de un banco.
  *
  * ⚠️ **Un primer trozo de dos letras o menos se queda con el siguiente**
  * («Mª José», «J. Carlos»): ahí el nombre no es la primera palabra, es las dos.
  *
  * Sin nombre legible devuelve `null`, y el saludo sale sin él. Lo que no puede
- * salir es «Buenas tardes —».
+ * salir es «Buenos días —».
  */
 export function nombreDePila(nombre: string | undefined): string | null {
   const limpio = (nombre ?? '').replace(/\s+/g, ' ').trim();
@@ -130,6 +139,33 @@ export function telefonoParaWhatsapp(bruto: string | undefined): string | null {
 }
 
 /**
+ * «Buenos días» o «Buenas tardes», según la hora que sea **en Madrid**.
+ *
+ * ⚠️ **Existe porque el aviso se movió de las 17:00 a las 10:00** (27 de
+ * noviembre de 2026) y el saludo estaba escrito a mano: un WhatsApp que llega a
+ * las diez de la mañana diciendo «Buenas tardes» delata, mejor que cualquier
+ * otra cosa, que el texto lo redactó una máquina a otra hora. Era una frase que
+ * **dependía de la programación sin decirlo**, del tipo que se queda falsa
+ * cuando alguien cambia un `cron` y no la lee.
+ *
+ * ⚠️ **Se deriva de la hora, no se fija en «Buenos días».** Fijarlo dejaría el
+ * mismo problema movido de sitio para el día que la hora vuelva a cambiar, y
+ * mentiría ya hoy en la vista previa, que se lanza a cualquier hora. Lo que
+ * decide es el instante en que se **compone** el mensaje, que en lo programado
+ * es la hora a la que sale.
+ *
+ * ⚠️ **La raya está en las 15:00 y no en las 14:00**, y es a propósito: la vista
+ * previa con `fecha` parte del mediodía UTC, o sea las 13:00 en invierno y las
+ * 14:00 en verano, y con la raya en las 14:00 el mismo ensayo saludaría distinto
+ * según el mes. En Madrid «buenos días» hasta las tres no le chirría a nadie.
+ */
+export function saludoDe(ahora: Date): string {
+  const hora = Number(horaEn(ahora).slice(0, 2));
+  // Una hora ilegible —que `horaEn` no produce— no puede decidir el saludo.
+  return Number.isFinite(hora) && hora >= 15 ? 'Buenas tardes' : 'Buenos días';
+}
+
+/**
  * El mensaje que se le pega al cliente.
  *
  * Tres párrafos cortos, que es como se lee un WhatsApp: el saludo, la prórroga
@@ -139,10 +175,13 @@ export function telefonoParaWhatsapp(bruto: string | undefined): string | null {
  * Sin lugar pactado no se puede decir dónde, y «te espero en —» es peor que no
  * decirlo. Es la misma regla que el contrato: no se remite a un dato que no se
  * imprime.
+ *
+ * `ahora` solo gobierna el saludo (ver `saludoDe()`); por defecto es este
+ * instante, que es lo correcto tanto en lo programado como en la vista previa.
  */
-export function mensajeParaCliente(d: DevolucionManana): string {
+export function mensajeParaCliente(d: DevolucionManana, ahora = new Date()): string {
   const nombre = nombreDePila(d.cliente);
-  const saludo = nombre ? `Buenas tardes ${nombre},` : 'Buenas tardes,';
+  const saludo = nombre ? `${saludoDe(ahora)} ${nombre},` : `${saludoDe(ahora)},`;
 
   const cuando = d.hora ? `Mañana a las ${d.hora}` : 'Mañana';
   const queTermina = d.coche.trim() ? `la reserva del ${d.coche.trim()}` : 'tu reserva';
@@ -189,8 +228,12 @@ export function mensajeParaCliente(d: DevolucionManana): string {
  * Web y hay que pegar. Es la misma razón por la que la ficha de una solicitud
  * tiene las dos vías.
  */
-export function mensajeRecordatorio(d: DevolucionManana, baseUrl?: string): string {
-  const texto = mensajeParaCliente(d);
+export function mensajeRecordatorio(
+  d: DevolucionManana,
+  baseUrl?: string,
+  ahora = new Date()
+): string {
+  const texto = mensajeParaCliente(d, ahora);
 
   /**
    * ⚠️ **Lo que no consta se calla; no se escribe un hueco.** Es la misma regla

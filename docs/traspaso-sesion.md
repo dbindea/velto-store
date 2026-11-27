@@ -1,10 +1,14 @@
-# Traspaso de sesión — 9 de noviembre de 2026
+# Traspaso de sesión — 27 de noviembre de 2026
 
 > Pégalo entero al abrir la sesión nueva. Está escrito para alguien que **no ha
 > visto nada de lo anterior**: dice dónde estamos, qué NO tocar, y cómo entra el
 > trabajo a partir de ahora.
 >
-> **Orden de lectura:** **§ 2 sexvicies**, que es lo último que pasó (9 de
+> **Orden de lectura:** **§ 2 septvicies**, que es lo último que pasó (27 de
+> noviembre: el recordatorio de la prórroga movido a las **10:00** en los dos
+> entornos, el saludo del cliente que **dependía del `cron` sin decirlo**, y la
+> entrega a crédito, que resultó estar ya construida); después
+> **§ 2 sexvicies** (9 de
 > noviembre: el TPV de producción a nombre de VELTO, la señal cobrable desde la
 > web, el sobre que dice que un correo al cliente ya salió, y el `index.html`
 > cacheado una hora que hacía correr el bundle **anterior** — un fallo cuyo
@@ -39,7 +43,8 @@
 > ✅ **Y los dos avisos programados ya han corrido SOLOS.** Medido el 9 de
 > noviembre: `sendReturnReminders` se disparó en **producción** el día 8 a las
 > **17:00 de Madrid**, que es lo único que distingue «programado» de «programado
-> y corriendo».
+> y corriendo». ⚠️ **Esa hora ya no es la de hoy:** desde el 27 de noviembre sale
+> a las **10:00** en los dos entornos (§ 2 septvicies).
 >
 > ⚠️ **Y que esos avisos lleguen VACÍOS estos días es lo correcto, no una
 > recaída.** Los movimientos de la flota, medidos el día 7, son la **devolución
@@ -3052,12 +3057,95 @@ cualquier fecha sin hora a `T10:00`, con test de ello.
 
 ---
 
+## 2 septvicies. El 27 de noviembre — el aviso de la prórroga, por la mañana
+
+Dos peticiones de Dorel. La primera era un cambio de hora; la segunda resultó
+estar **ya construida**, y eso también es un resultado.
+
+### El recordatorio pasó de las 17:00 a las 10:00
+
+*«Quiero reprogramar este mensaje a las 10 de la mañana del mismo día … así puedo
+actuar con antelación»*. El **día no cambia** —sigue siendo el anterior a la
+devolución, que es lo que hay que conservar si vuelve a moverse—; lo que se gana
+es una **jornada hábil entera** para que el cliente conteste y se formalice la
+prórroga, en vez de una tarde.
+
+Hecho: `schedule: '0 10 * * *'` en `sendReturnReminders`, desplegada en los dos
+proyectos, y **comprobado en Cloud Scheduler**, que es lo único que prueba que la
+hora cambió de verdad:
+
+| Proyecto | Trabajo | Antes | Ahora |
+|---|---|---|---|
+| `velto-store` | `firebase-schedule-sendReturnReminders-europe-west1` | `0 17 * * *` | **`0 10 * * *`** |
+| `rentalcar-veltomobility` | el mismo | `0 17 * * *` | **`0 10 * * *`** |
+
+⚠️ **La hora NO vive en el código que corre: vive en el trabajo de Cloud
+Scheduler**, que se actualiza al desplegar. Editar la cadena y no desplegar deja
+el aviso saliendo a la hora vieja en los dos entornos y **nada en el repositorio
+lo delataría** — el `git diff` diría que ya está cambiado.
+
+⚠️ **Y al comprobarlo, la trampa de siempre y una nueva.** `gcloud` iba con la
+cuenta **`reservas@gate2fly.com`** —la del otro negocio— y contestaba «reauthenticate»
+sobre proyectos que existen; se resuelve con `--account veltorent@gmail.com` por
+comando, que no cambia la cuenta activa de la máquina. La nueva: el `gcloud` de
+esta máquina no arranca desde este shell porque `python3` resuelve al **stub de
+la Microsoft Store**; va con
+`CLOUDSDK_PYTHON=".../google-cloud-sdk/platform/bundledpython/python.exe"`.
+
+### Lo que salió por el camino: el saludo dependía del `cron` sin decirlo
+
+El texto del cliente empezaba por **«Buenas tardes»**, escrito a mano cuando el
+aviso salía a las cinco. Cambiada la hora y sin leer esa línea, el WhatsApp
+habría llegado **a las diez de la mañana dándole las buenas tardes** — y el test
+que había afirmaba «Buenas tardes», así que habría seguido pasando en verde.
+
+> **Al cambiar una hora programada, busca qué frases la daban por supuesta.** No
+> las encuentra el compilador, no las encuentra el test que ya existía, y la que
+> se queda falsa aquí la lee **un cliente**.
+
+Ahora lo decide `saludoDe()` con la hora de **Madrid** en que se compone el
+mensaje. ⚠️ **La raya está en las 15:00 y no en las 14:00**, a propósito:
+`diaDeReferencia()` parte del **mediodía UTC** —13:00 en Madrid en invierno,
+14:00 en verano—, así que con la raya en las 14:00 el mismo ensayo de
+`previewReturnReminders` saludaría distinto en enero y en julio. Hay test de las
+dos mitades del año.
+
+Comprobado **contra la function desplegada** en desarrollo, no solo en los tests:
+`previewReturnReminders` con `fecha: '2026-12-03'` devuelve el aviso de la
+devolución del 4, y el bloque que se copia empieza por **«Buenos días Andreea,»**.
+
+### La entrega sin pago ya existía, y se queda como está
+
+La segunda petición —*«necesito poder realizar la entrega sin pago en casos muy
+excepcionales»*, los clientes de gate2fly, que pagan al final— **no necesitó
+código**: es la **entrega a crédito** que ya está construida y que el propio
+`skipStepHint` describe con esas palabras («entregar el coche a un cliente de
+confianza que pagará más tarde»). Son tres piezas que ya estaban conectadas:
+«Saltar este paso» con motivo obligatorio sobre `startPickup`, el guard honrando
+la excepción **en la pantalla y en el servicio**, y la deuda siguiendo viva en
+`rentalDebtOf()` + `canCloseReservation()`.
+
+⚠️ **Y no se le añadió una marca de «cliente a crédito» al cliente, que es lo
+primero que se piensa.** Una bandera que deje pasar el guard sola convierte la
+excepción en el camino normal y se lleva por delante lo único que hace que esto
+sea seguro: la **decisión por alquiler**, con su motivo, su autor y su fecha. Es
+el mismo razonamiento por el que `canCreateReservationForClient()` no admite
+excepción. Lo que sí queda propuesto a Dorel está en § 5.
+
+---
+
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
 
-⚠️ **A 9 de noviembre de 2026, al cerrar: NADA.** El árbol está limpio y todo el
-trabajo del día —las cuatro cosas de § 2 sexvicies— está en los dos entornos.
-`master` quedó en **`0c37f1a`** con todo el código, y lo que `develop` lleva por
-encima es **solo documentación**, que es el estado normal aquí: lo que publica el
+⚠️ **A 27 de noviembre de 2026, al cerrar: NADA de functions.** `sendReturnReminders`
+y `previewReturnReminders` están desplegadas en los **dos** proyectos con la hora
+nueva, y comprobado en Cloud Scheduler que las dos la tienen (§ 2 septvicies). No
+hay frontend que publicar: el cambio del día es solo de functions. Lo que queda
+sobre `master` es el commit del día en `develop`.
+
+⚠️ **A 9 de noviembre de 2026, al cerrar: NADA.** El árbol estaba limpio y todo el
+trabajo del día —las cuatro cosas de § 2 sexvicies— en los dos entornos.
+`master` quedó en **`0c37f1a`** con todo el código, y lo que `develop` llevaba por
+encima era **solo documentación**, que es el estado normal aquí: lo que publica el
 CI es código, y los `.md` no necesitan despliegue.
 
 Cómo salió, que vale como plantilla:
@@ -3343,6 +3431,7 @@ que tener en la cabeza al retomar:
 | ~~Encender el pago de la señal~~ | ✅ **encendido el 9 de noviembre de 2026**, a petición de Dorel | la web pública cobra ya de verdad. Redesplegadas `createSignalPayment` y `createBookingRequest` —las **dos**, porque la segunda lee la bandera también para el botón del correo—. No hizo falta hosting: el rewrite ya estaba. ⚠️ Se hizo **antes** del primer cobro mínimo de prueba, así que el primero que pague puede ser un cliente real — mitigado el mismo día recorriendo la vía en producción con una tarjeta **denegada** |
 | Que lo legal lo mire un abogado | un abogado | está escrito y es honesto, pero lo firma una empresa real |
 | Reseñas en la ficha | Dorel, pidiéndoselas a clientes | pesa más que todo el JSON-LD junto para «alquiler de coches Arganda» |
+| **La entrega a crédito de gate2fly: ¿se deja a mano o se le pone marca al cliente?** | Dorel | **hoy ya se puede entregar sin cobrar**, con «Saltar este paso» y motivo escrito (§ 2 septvicies), así que no hay nada bloqueado. Lo que está en su mano es si eso basta para un cliente que **repite** el acuerdo: tres opciones, de menos a más, en § 5 bis |
 | **M-70** · ¿los rastreadores de IA entran o no? | Dorel | hoy el `robots.txt` servido **se contradice**: Cloudflare inyecta `Disallow: /` para `GPTBot`, `ClaudeBot` y `Google-Extended`, y el nuestro les dice `Allow: /` — y al fusionarse gana el `Allow`, así que el bloqueo del panel **no surte efecto**. Para Google no cambia nada y el SEO está bien; lo que hay es una decisión tomada en dos sitios. Si se quiere de verdad, se resuelve en el repositorio |
 
 ✅ **La ficha de Google está completa y cuadra con la web.** Contrastada el 31
@@ -3379,6 +3468,57 @@ confirmarse, que es justo lo que el campo existe para evitar.
 `createSignalPayment` —que decide si cobra— y `createBookingRequest`, que es
 quien le dice a la web si pinta el botón. Con una sola, o el botón no sale o
 sale y no cobra.
+
+### 5 bis. La entrega a crédito de gate2fly: tres opciones, y la que yo recomiendo
+
+Planteado por Dorel el 27 de noviembre de 2026: los clientes de gate2fly se
+llevan el coche **sin pago inicial** y pagan al terminar, y necesita poder
+entregar sin cobrar «en casos muy excepcionales».
+
+⚠️ **Lo primero, porque cambia la pregunta: hoy ya se puede, y sin tocar nada.**
+Son dos cosas distintas y solo una necesitaba algo:
+
+| | Cómo se hace hoy | ¿Hace falta excepción? |
+|---|---|---|
+| **sin pago inicial** (la señal) | señal a **0** al crear la reserva → nace `waived` y la reserva, `confirmed` | **no**, es el camino normal |
+| **sin cobrar NADA** (todo al final) | «Saltar este paso» sobre la entrega, con motivo | sí, y es lo correcto |
+
+Y la deuda **no se perdona**: `rentalDebtOf()` la mantiene en el panel con el
+rótulo que toca —«Alquiler pendiente · El coche ya está entregado y sin cobrar»—
+y `canCloseReservation()` no deja cerrar el alquiler hasta cobrarlo.
+
+Lo que queda por decidir es si eso basta para un acuerdo que **repite**, porque
+hoy el motivo es texto libre tecleado desde cero cada vez:
+
+1. **Dejarlo como está.** Cero código. El coste es que el motivo se escribe
+   distinto cada vez, así que dentro de seis meses no hay forma de listar «las
+   entregas a crédito» — ni de contar cuántas se hicieron ni a quién.
+2. **Motivos sugeridos en el diálogo de saltar el paso** (recomendado). Un par de
+   botones que rellenan el texto —«Cliente a crédito: paga al final del
+   alquiler», «Contrato firmado en papel»—, editables. No añade mecanismo nuevo
+   ni afloja ningún guard: sigue siendo una decisión por alquiler, con su autor y
+   su fecha, y el registro queda **uniforme**, que es lo que lo hace consultable.
+3. **Una marca «paga al final» en la ficha del cliente.** Más trabajo, y hay que
+   decidir qué hace: si solo **avisa y prerrellena**, es la opción 2 con memoria;
+   si **deja pasar el guard sola**, no.
+
+⚠️ **Por qué no la automática, aunque sea lo primero que se piensa.** Una bandera
+que entregue sin cobrar sin preguntar convierte la excepción en el camino normal
+y se lleva por delante lo único que hace esto seguro: la decisión **por
+alquiler**, con motivo, autor y fecha. Es el mismo razonamiento escrito en
+`canCreateReservationForClient()`, que no admite excepción porque alquilar a
+quien has bloqueado es una decisión **sobre ese cliente** y va en su ficha. Y
+nótese que son clientes de **otra empresa del mismo dueño**: el día que gate2fly
+deje de pagar a tiempo, lo que hará falta es poder ver cuántos coches hay fuera
+sin cobrar, no que la aplicación haya dejado de preguntar.
+
+⚠️ **Y aquí es donde la segunda pregunta se junta con la primera.** El aviso de
+las 10:00 **no dice lo que falta cobrar**, por decisión escrita en
+[avisos-telegram.md](avisos-telegram.md): mezclarlo convertiría un aviso
+comercial en uno de cobro. Con entregas a crédito de por medio, el día antes de
+la devolución es exactamente cuando hace falta saberlo. Si Dorel lo quiere, el
+sitio es **la cabecera** —nunca el texto del cliente— y la cifra sale de
+`payments`, nunca de `reservation.paymentSummary`.
 
 ### Lo que queda del pago de la señal, y no bloquea nada
 

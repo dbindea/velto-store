@@ -9,7 +9,7 @@ noviembre de 2026**, cuando dejó de haber uno solo:
 | Aviso | Cuándo | Lo manda |
 |---|---|---|
 | **Cobro recibido** | al instante, cuando el banco confirma | `redsysNotificationWebhook` |
-| **Mañana termina un alquiler** | **17:00** de Madrid, todos los días | `sendReturnReminders` |
+| **Mañana termina un alquiler** | **10:00** de Madrid, todos los días | `sendReturnReminders` |
 
 ⚠️ **Y desde ese día los avisos llevan `(DEV)` fuera de producción.** La marca la
 pone `avisarPorTelegram()` —donde se **envía**, igual que `asuntoDeCorreo()` en
@@ -127,7 +127,7 @@ Las que hablan con Telegram son tres, y cada una monta el secret por su cuenta:
 ```bash
 # El aviso de cobro
 firebase deploy --only functions:redsysNotificationWebhook --project dev
-# El recordatorio de las 17:00 y su vista previa
+# El recordatorio de las 10:00 y su vista previa
 firebase deploy --only functions:sendReturnReminders,functions:previewReturnReminders --project dev
 ```
 
@@ -230,11 +230,25 @@ Hay test.
 
 ---
 
-## El aviso de las 17:00: mañana termina un alquiler
+## El aviso de las 10:00: mañana termina un alquiler
 
 Lo pidió Dorel el 7 de noviembre de 2026, con el texto escrito a mano: *«Para las
 reservas que caducan por ejemplo mañana me gustaría recibir hoy como a las 17:00h
 … un mensaje en telegram para copiar y pegar al cliente en whatsapp»*.
+
+⚠️ **Y lo movió a las 10:00 el 27 de noviembre de 2026**: *«así puedo actuar con
+antelación»*. El **día** no cambió —sigue siendo el anterior a la devolución—,
+solo la hora, y es la parte que hay que conservar si vuelve a moverse: lo que se
+gana es una jornada hábil entera para que el cliente conteste, en vez de una
+tarde. Cambiarlo fue tocar el `cron` de `sendReturnReminders` y **volver a
+desplegar en los dos proyectos**: la hora vive en el trabajo de Cloud Scheduler,
+no en el código que corre.
+
+⚠️ **Y arrastró el saludo, que es la lección que queda.** Empezaba por «Buenas
+tardes» escrito a mano, o sea una frase que **dependía de la programación sin
+decirlo**: con la hora cambiada y nadie leyéndola, el cliente habría recibido las
+buenas tardes a las diez de la mañana. Ahora lo decide `saludoDe()` con la hora
+de Madrid en que se compone el mensaje.
 
 Esto es lo que llega, uno por alquiler que termina mañana:
 
@@ -247,14 +261,13 @@ Devolución mañana 14/11 a las 14:00
 
 Para el cliente (tócalo para copiarlo):
 ┌──────────────────────────────────────────────┐
-│ Buenas tardes Luis,                          │
+│ Buenos días Luis,                            │
 │                                              │
 │ Mañana a las 14:00 finaliza la reserva del   │
-│ Renault Megane. Si deseas prolongar la       │
-│ estancia, escríbeme y formalizamos la        │
-│ prórroga.                                    │
+│ Renault Megane. Si deseas prolongarla,       │
+│ escríbeme y formalizamos la prórroga.        │
 │                                              │
-│ En caso contrario, te espero a esa hora en   │
+│ En caso contrario, quedamos a esa hora en    │
 │ Aeropuerto T1. ¡Gracias!                     │
 └──────────────────────────────────────────────┘
 
@@ -285,14 +298,19 @@ Abrir WhatsApp · Ver la reserva
 Está en `mensajeParaCliente()`, en
 [functions/src/alerts/return-reminder.ts](../functions/src/alerts/return-reminder.ts),
 en tres frases: el saludo, la prórroga y la devolución. Es el de Dorel casi
-literal —solo se corrigieron «escibeme» y «proroga», y se añadió el lugar de
-devolución—, y cambiarlo es cambiar una línea y desplegar
-`sendReturnReminders`.
+literal —se corrigieron «escibeme» y «proroga», se añadió el lugar de devolución,
+y él mismo cambió «prolongar la estancia» por «prolongarla» y «te espero» por
+«quedamos»—, y cambiarlo es cambiar una línea y desplegar `sendReturnReminders`.
+
+⚠️ **El saludo es la única frase que NO se escribe a mano**, y conviene saberlo
+antes de tocarla: sale de `saludoDe()` según la hora de Madrid en que se compone
+el mensaje. Volver a fijarlo en un literal es volver a tener un texto que
+depende del `cron` sin decirlo.
 
 Va en **español siempre**: no hay ningún campo en `Client` que diga en qué idioma
 habla el cliente, así que elegirlo sería inventárselo.
 
-### Verlo sin esperar a las cinco
+### Verlo sin esperar a las diez
 
 ```js
 // En la consola del navegador, con la sesión abierta. Con `enviar: true` lo
@@ -355,7 +373,7 @@ queda cuando el pitido falla, y el que se puede buscar dentro de seis meses.
 Hoy el webhook no manda ninguno. Está pendiente, y reutiliza la cáscara de
 `functions/src/alerts/email-shell.ts`.
 
-**Saber si falta cobrar algo.** El recordatorio de las 17:00 no lo dice, a
+**Saber si falta cobrar algo.** El recordatorio de las 10:00 no lo dice, a
 propósito: el día antes de la devolución es cuando interesa saberlo, pero
 mezclarlo con el mensaje de la prórroga convierte un aviso comercial en un aviso
 de cobro. Si hace falta, el sitio es la cabecera —nunca el texto del cliente— y

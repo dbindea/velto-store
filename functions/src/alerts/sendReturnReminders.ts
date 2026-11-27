@@ -1,16 +1,24 @@
 /**
- * El aviso de las 17:00: mañana termina un alquiler, escríbele al cliente.
+ * El aviso de las 10:00: mañana termina un alquiler, escríbele al cliente.
  *
  * Lo pidió Dorel el 7 de noviembre de 2026, con el texto escrito a mano: *«Para
  * las reservas que caducan por ejemplo mañana me gustaría recibir hoy como a
  * las 17:00h, el día anterior, de la finalización de la reserva, un mensaje en
  * telegram para copiar y pegar al cliente en whatsapp»*.
  *
- * ⚠️ **No es el resumen diario a otra hora.** El de las 9:00 cuenta lo que hay
- * que **preparar** y lo lee quien abre el correo; este trae **el mensaje ya
- * redactado** y la hora es parte de la petición: la tarde de antes es la última
- * en la que se puede vender una prórroga. A las 9:00 del día de la devolución
- * el cliente ya está de camino.
+ * ⚠️ **Y desde el 27 de noviembre de 2026 sale a las 10:00, no a las 17:00.** Lo
+ * movió él con su motivo: *«así puedo actuar con antelación»*. El **día** no
+ * cambia —sigue siendo el anterior a la devolución—, solo la hora: lo que se
+ * gana es una jornada entera para que el cliente conteste, llame, lo piense y
+ * formalice la prórroga. A las 17:00 una prórroga que necesita una llamada de
+ * vuelta se queda sin día hábil por delante.
+ *
+ * ⚠️ **No es el resumen diario a otra hora**, y ahora que salen a una hora de
+ * distancia hay que decirlo más alto. El de las 9:00 cuenta lo que hay que
+ * **preparar** mañana y lo lee quien abre el correo; este trae **el mensaje ya
+ * redactado** para una persona concreta, y por Telegram. A las 9:00 del día de
+ * la devolución el cliente ya está de camino, así que el aviso sigue siendo el
+ * del día antes.
  *
  * ⚠️ **Por Telegram y no por correo**, por lo mismo que el aviso de cobro: el
  * correo no suena. *«Hasta que no vea el email o entre no me entero»* — y aquí
@@ -156,7 +164,8 @@ export async function enviarRecordatorios(
 ): Promise<{ enviados: number; devoluciones: DevolucionManana[]; mensajes: string[] }> {
   const devoluciones = await devolucionesDeManana(ahora);
   const base = publicBaseUrl();
-  const mensajes = devoluciones.map((d) => mensajeRecordatorio(d, base));
+  // `ahora` viaja también al compositor: de él sale el saludo. Ver `saludoDe()`.
+  const mensajes = devoluciones.map((d) => mensajeRecordatorio(d, base, ahora));
 
   let enviados = 0;
   for (const texto of mensajes) {
@@ -172,11 +181,16 @@ export async function enviarRecordatorios(
 }
 
 /**
- * A las 17:00 de Madrid, todos los días.
+ * A las 10:00 de Madrid, todos los días.
  *
  * ⚠️ **`timeZone` no es decorativo.** Sin ella la programación es UTC y el
- * aviso saldría a las 18:00 en invierno y a las 19:00 en verano, corriéndose
+ * aviso saldría a las 11:00 en invierno y a las 12:00 en verano, corriéndose
  * solo dos veces al año sin que nadie tocara nada.
+ *
+ * ⚠️ **Cambiar esta cadena NO basta: hay que volver a desplegar.** El `cron`
+ * vive en el trabajo de Cloud Scheduler, que se crea y se actualiza en el
+ * despliegue; editado solo aquí, el aviso seguiría saliendo a la hora de antes
+ * en los dos proyectos sin que nada en el repositorio lo delatara.
  *
  * ⚠️ **Es el segundo `onSchedule` del proyecto**, así que estrena un trabajo más
  * en Cloud Scheduler. Son dos por proyecto y el plan gratuito trae tres por
@@ -186,7 +200,7 @@ export async function enviarRecordatorios(
  */
 export const sendReturnReminders = onSchedule(
   {
-    schedule: '0 17 * * *',
+    schedule: '0 10 * * *',
     timeZone: 'Europe/Madrid',
     secrets: [TELEGRAM_BOT_TOKEN]
   },
@@ -196,14 +210,14 @@ export const sendReturnReminders = onSchedule(
       // runtime resuelva los secrets, y saldría vacío (F-12).
       await enviarRecordatorios(TELEGRAM_BOT_TOKEN.value(), new Date());
     } catch (err) {
-      // Que falle una tarde no puede tumbar la siguiente.
+      // Que falle una mañana no puede tumbar la siguiente.
       logger.error('Recordatorios de devolución: falló', { err });
     }
   }
 );
 
 /**
- * Verlo ahora, sin esperar a las cinco.
+ * Verlo ahora, sin esperar a las diez.
  *
  * ⚠️ **Con `enviar: true` manda los avisos de verdad**, que es la única forma de
  * comprobar lo que no se lee en un log: si el bloque se copia de un toque, si el
@@ -241,7 +255,7 @@ export const previewReturnReminders = onCall(
     return {
       enviados: 0,
       devoluciones,
-      mensajes: devoluciones.map((d) => mensajeRecordatorio(d, base))
+      mensajes: devoluciones.map((d) => mensajeRecordatorio(d, base, ahora))
     };
   }
 );

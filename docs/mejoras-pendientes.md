@@ -15,6 +15,32 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 27 de noviembre de 2026 — el aviso de la prórroga, por la mañana
+
+Cerrada **M-71**: `sendReturnReminders` sale a las **10:00** de Madrid y no a las
+17:00. Lo pidió Dorel ese día —*«así puedo actuar con antelación»*— y el **día no
+cambia**: sigue siendo el anterior a la devolución. Lo que se gana es una jornada
+hábil entera para que el cliente conteste y se formalice la prórroga.
+
+⚠️ **Y salió una lección que no se pedía: el saludo dependía del `cron` sin
+decirlo en ninguna parte.** El texto del cliente empezaba por «Buenas tardes»
+escrito a mano, de cuando el aviso salía a las cinco. Cambiada la hora y sin leer
+esa línea, el WhatsApp habría llegado a las diez de la mañana dándole las buenas
+tardes — una frase de cliente que se quedó falsa por tocar una cadena de
+programación. Ahora lo deriva `saludoDe()` de la hora de Madrid en que se
+**compone** el mensaje, con sus tests.
+
+> La lección general: **al cambiar una hora programada, buscar qué frases la
+> daban por supuesta.** No las encuentra el compilador ni las encuentran los
+> tests que había — el de arriba afirmaba «Buenas tardes» y habría seguido
+> pasando.
+
+⚠️ **La hora vive en Cloud Scheduler, así que el cambio pide DESPLIEGUE.** Editar
+el `schedule` y no desplegar deja el aviso saliendo a la hora vieja en los dos
+proyectos, sin nada en el repositorio que lo delate.
+
+---
+
 ## Estado a 9 de noviembre de 2026 — el TPV propio, la señal encendida y el sobre del correo
 
 **Todo lo de este día está en producción**, functions y frontend: `master` en
@@ -609,14 +635,19 @@ pitido falla y el que se puede buscar dentro de seis meses. Reutiliza la cáscar
 de `functions/src/alerts/email-shell.ts`, como el resumen diario y el aviso de
 una solicitud nueva.
 
-### ✅ N-46 · El WhatsApp de la prórroga, a las 17:00 del día antes — hecho el 7 de noviembre de 2026
+### ✅ N-46 · El WhatsApp de la prórroga, el día antes — hecho el 7 de noviembre de 2026
 
-Lo pidió Dorel ese día: un aviso de Telegram a las 17:00 por cada alquiler que
-termina **mañana**, con el mensaje para el cliente redactado y listo para pegar.
+Lo pidió Dorel ese día: un aviso de Telegram por cada alquiler que termina
+**mañana**, con el mensaje para el cliente redactado y listo para pegar.
 `sendReturnReminders` + `previewReturnReminders`, desplegadas en los dos
-entornos. Las decisiones están en CLAUDE.md («El aviso de las 17:00») y en
+entornos. Las decisiones están en CLAUDE.md («El aviso de las 10:00») y en
 [avisos-telegram.md](avisos-telegram.md); el relato, en
 [traspaso-sesion.md](traspaso-sesion.md) § 2 quinvicies.
+
+⚠️ **Nació a las 17:00 y sale a las 10:00 desde el 27 de noviembre de 2026**
+(M-71, arriba). El día es el mismo; la hora la movió él para tener la jornada por
+delante. Y de ahí salió el saludo derivado: «Buenas tardes» estaba escrito a mano
+y se quedó falso al cambiar el `cron`.
 
 Tres cosas de ahí que conviene no deshacer sin leerlas: va **uno por reserva**
 —porque el bloque `<pre>` se copia tocándolo y con tres clientes dentro no hay

@@ -2847,25 +2847,39 @@ conviene saberlo porque es un servicio más que aparece en la factura de Google.
 ⚠️ **Y aquí ponía que Cloud Scheduler «hoy no está» en producción, que era
 FALSO**: `sendDailyDigest` es una `onSchedule` y corre allí a las 9:00 desde el
 10 de septiembre de 2026. Hoy hay **tres** programadas —el barrido de la AEAT (solo
-desarrollo), el resumen de las 9:00 y el recordatorio de las 17:00—, o sea **dos
+desarrollo), el resumen de las 9:00 y el recordatorio de las 10:00—, o sea **dos
 trabajos en producción y tres en desarrollo**. El plan de Cloud Scheduler da tres
 trabajos gratis **por cuenta de facturación**, y los dos proyectos comparten una,
 así que a partir de aquí pueden aparecer unos céntimos al mes. Lo que no vale es
 seguir decidiendo con la frase vieja: colgar una tarea de otra para «no estrenar
 Scheduler» ya no ahorra nada.
 
-### El aviso de las 17:00: el WhatsApp de la prórroga, ya escrito
+### El aviso de las 10:00: el WhatsApp de la prórroga, ya escrito
 
-`sendReturnReminders` manda por Telegram, a las 17:00 de Madrid, un mensaje por
+`sendReturnReminders` manda por Telegram, a las 10:00 de Madrid, un mensaje por
 cada alquiler que termina **mañana**, con el texto para el cliente redactado y
 listo para pegar. Lo pidió Dorel el 7 de noviembre de 2026 con su propio ejemplo
 escrito a mano.
 
-⚠️ **No es el resumen diario a otra hora**, y de ahí sale todo lo demás. El de
-las 9:00 cuenta lo que hay que **preparar**; este trae lo que hay que
-**escribirle a una persona**, y la hora es parte de la petición: la tarde de
-antes es la última en la que se puede vender una prórroga. A las 9:00 del día de
-la devolución el cliente ya está de camino.
+⚠️ **Nació a las 17:00 y se movió a las 10:00 el 27 de noviembre de 2026**, por
+decisión suya: *«así puedo actuar con antelación»*. Lo que **no** cambia es el
+día —sigue siendo el anterior a la devolución—, y eso es lo que hay que conservar
+si vuelve a moverse: lo que se gana es una jornada hábil entera para que el
+cliente conteste y se formalice la prórroga, en vez de una tarde.
+
+⚠️ **Mover la hora obligó a derivar el saludo, y es la lección que queda.** El
+texto empezaba por «Buenas tardes» escrito a mano, o sea que **dependía de la
+programación sin decirlo en ninguna parte**: con el `cron` cambiado, el WhatsApp
+de un cliente habría llegado a las diez de la mañana dándole las buenas tardes.
+Ahora lo decide `saludoDe()` con la hora de Madrid en que se **compone** el
+mensaje, con la raya en las 15:00 — y no en las 14:00, porque la vista previa
+parte del mediodía UTC y el mismo ensayo saludaría distinto en enero y en julio.
+
+⚠️ **No es el resumen diario a otra hora**, y de ahí sale todo lo demás — ahora
+que salen a una hora de distancia, más vale tenerlo claro. El de las 9:00 cuenta
+lo que hay que **preparar** y llega por correo; este trae lo que hay que
+**escribirle a una persona** y llega por Telegram. El día es el de antes porque a
+las 9:00 del día de la devolución el cliente ya está de camino.
 
 ⚠️ **Uno por reserva, no un mensaje con la lista.** El valor entero está en que
 el texto del cliente va en un `<pre>`, que en Telegram **se copia tocándolo**:

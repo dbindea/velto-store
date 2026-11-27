@@ -35,12 +35,14 @@ de septiembre de 2026.
 1. **`CLAUDE.md`** — entero. Es largo y cada aviso está ahí porque el fallo ya
    ocurrió una vez. No es documentación: es la memoria de los errores.
 2. **`docs/traspaso-sesion.md`** — dónde quedó todo. Empieza por
-   **§ 2 quinvicies** (7 de noviembre: el aviso de Telegram de las 17:00 con el
-   WhatsApp de la prórroga, y el resumen diario que llevaba **dos meses**
-   saliendo sin una sola entrega porque una fecha de reserva está guardada como
-   **mapa**), sigue por **§ 2 ter** (qué falta por desplegar: a 9 de noviembre
-   **nada**, y la sección dice cómo volver a medirlo) y **§ 5** (los huecos que
-   solo puede cerrar él).
+   **§ 2 septvicies** (27 de noviembre: el aviso de la prórroga movido a las
+   **10:00**, y el saludo del cliente que **dependía del `cron` sin decirlo** —al
+   cambiar una hora programada, busca qué frases la daban por supuesta), sigue por
+   **§ 2 quinvicies** (7 de noviembre: ese mismo aviso cuando nació, y el resumen
+   diario que llevaba **dos meses** saliendo sin una sola entrega porque una fecha
+   de reserva está guardada como **mapa**), después **§ 2 ter** (qué falta por
+   desplegar: a 27 de noviembre **nada**, y la sección dice cómo volver a
+   medirlo) y **§ 5** (los huecos que solo puede cerrar él).
 3. **`docs/mejoras-pendientes.md`** — la lista viva.
 4. **`FUNCIONAL.md`** — el negocio, si la tarea lo toca.
 
@@ -200,9 +202,16 @@ Siete trampas al medir, todas pagadas ya:
      el 1 de enero de 2027 para sociedades.
    - **El Storage de producción sin vaciar** (el DNI, el carné y la firma de
      personas reales cuyas fichas ya no existen).
-   - Y dos cosas que decide él sobre el aviso de las 17:00: el **texto** —es el
-     suyo casi literal— y si debe decir **lo que falta cobrar**; hoy no lo dice,
-     y el por qué está al final de [avisos-telegram.md](avisos-telegram.md).
+   - Y dos cosas que decide él sobre el aviso de las 10:00: el **texto** —es el
+     suyo casi literal, salvo el saludo, que se deriva de la hora— y si debe
+     decir **lo que falta cobrar**; hoy no lo dice, y el por qué está al final de
+     [avisos-telegram.md](avisos-telegram.md). ⚠️ Esto último **subió de
+     prioridad** el 27 de noviembre: con entregas a crédito de por medio, el día
+     antes de la devolución es justo cuando hace falta saberlo.
+   - **La entrega a crédito de gate2fly: ¿a mano o con marca en el cliente?**
+     Entregar sin cobrar **ya se puede** hoy; lo que decide él es si el motivo
+     escrito a mano basta para un acuerdo que repite. Tres opciones en
+     [traspaso-sesion.md](traspaso-sesion.md) § 5 bis.
 
 ⚠️ **Y dos cosas que deciden muchas discusiones de diseño.**
 
