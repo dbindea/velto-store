@@ -30,7 +30,8 @@ import {
   WorkflowContext,
   canCancelReservation,
   ExceptionableAction,
-  reasonOf
+  reasonOf,
+  skipReasonSuggestions
 } from '@shared/utils/reservation-workflow.util';
 import {
   Payment,
@@ -1526,6 +1527,51 @@ export class ReservationDetailComponent implements OnInit {
   closeSkipDialog(): void {
     this.skippingAction.set(null);
     this.skipReason = '';
+    this.skipError = '';
+  }
+
+  /**
+   * Los motivos habituales que se le ofrecen para ESTE bloqueo.
+   *
+   * ⚠️ **La lista sale del util y no de la plantilla**, por lo mismo que los
+   * rótulos de la deuda del panel: escrita en `@if` del HTML, añadir un caso
+   * obliga a acordarse de dos sitios — y es así como un rótulo se queda atrás
+   * cuando la regla cambia. Aquí la autoridad es `skipReasonSuggestions()`,
+   * que además tiene tests.
+   */
+  skipSuggestions(): readonly string[] {
+    const action = this.skippingAction();
+    if (!action) return [];
+    return skipReasonSuggestions(action, this.blockReasonOf(action));
+  }
+
+  /** El motivo que la pantalla está enseñando para ese paso. */
+  private blockReasonOf(action: ExceptionableAction): string {
+    switch (action) {
+      case 'startPickup':
+        return this.startPickupBlockReason();
+      case 'startReturn':
+        return this.startReturnBlockReason();
+      case 'closeReservation':
+        return this.closeReservationBlockReason();
+      case 'generateContract':
+        return this.generateContractBlockReason();
+      case 'generateSigningLink':
+        return this.createSigningLinkBlockReason();
+    }
+  }
+
+  /**
+   * Pone el motivo sugerido en el campo, **sin guardar nada**.
+   *
+   * ⚠️ **Queda editable y hay que confirmar igual.** Un motivo que la aplicación
+   * diera por bueno sola firmaría la decisión de entregar un coche sin cobrar en
+   * nombre de alguien que no la tomó, que es el fallo que `suggestExtraKmCharge()`
+   * ya documenta con las palabras de Dorel: *«si se me olvida lo guardo sin
+   * querer»*.
+   */
+  useSkipSuggestion(key: string): void {
+    this.skipReason = this.t(key, '');
     this.skipError = '';
   }
 

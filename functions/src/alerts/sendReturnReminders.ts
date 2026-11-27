@@ -52,6 +52,8 @@ import {
   telefonoParaWhatsapp,
   type DevolucionManana
 } from './return-reminder';
+// La gemela de `rental-debt.util.ts`: lo que falta por cobrar del alquiler.
+import { pendienteDeCobro } from './rental-debt';
 import { publicBaseUrl } from '../public-url';
 
 const TELEGRAM_BOT_TOKEN = defineSecret('TELEGRAM_BOT_TOKEN');
@@ -124,6 +126,7 @@ export async function devolucionesDeManana(ahora = new Date()): Promise<Devoluci
     const telefonoBruto = cliente?.['phone'] as string | undefined;
     const matricula = vehiculo?.['plateNumber'] as string | undefined;
     const lugar = r['returnLocation'] as string | undefined;
+    const debe = pendienteDeCobro(r);
 
     fuera.push({
       reservationId: doc.id,
@@ -136,7 +139,11 @@ export async function devolucionesDeManana(ahora = new Date()): Promise<Devoluci
       coche: cocheDe(vehiculo),
       ...(matricula ? { matricula } : {}),
       ...(lugar?.trim() ? { lugar: lugar.trim() } : {}),
-      ...(sinParte ? { sinParteDeEntrega: true } : {})
+      ...(sinParte ? { sinParteDeEntrega: true } : {}),
+      // Solo si hay algo: el campo ausente y el 0 significan lo mismo, y así
+      // la vista previa no devuelve un `pendienteDeCobro: 0` que invite a
+      // pintarlo.
+      ...(debe > 0 ? { pendienteDeCobro: debe } : {})
     });
   }
 

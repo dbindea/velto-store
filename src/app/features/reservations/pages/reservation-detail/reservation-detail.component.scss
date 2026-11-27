@@ -1425,6 +1425,87 @@ app-reservation-timeline {
   }
 }
 
+/* Motivos habituales en el diálogo de saltarse un paso.
+   Trazo discontinuo y tono apagado, como `.btn-skip-step`: son atajos de
+   escritura sobre una salida de emergencia, no acciones del camino normal. Y
+   envuelven, porque el motivo de un cliente a crédito es una frase larga y en
+   una fila fija se cortaría. */
+.skip-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+}
+
+.skip-suggestions-label {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.skip-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  background: transparent;
+  border: 1px dashed var(--border-color);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+
+  i { font-size: 0.8rem; }
+
+  /* ⚠️ `--accent-color` y NO `--primary-color`: ese token NO EXISTE en este
+     proyecto. Escrito así, el hover se quedó en `color` inválido y el navegador
+     lo resolvió a NEGRO PURO —ilegible en los dos temas oscuros— mientras el
+     reposo se veía bien, así que leyendo el CSS parecía correcto. Lo destapó
+     `getComputedStyle()` del botón real con el ratón encima: la variable
+     contestaba cadena vacía. Es la lección de «declarado no es aplicado», y la
+     de que un hover solo está comprobado si has pasado el ratón. */
+  /* ⚠️ **El verde del hover NO puede ser el mismo en los cuatro temas**, y hubo
+     que medirlo para verlo. Esto son 0,72rem, o sea texto pequeño, así que AA
+     pide 4,5 — y `--accent-color` y `--accent-hover` valen lo MISMO en los
+     cuatro temas: lo que cambia es el fondo. Las tres medidas, con el ratón
+     encima:
+
+       · `--accent-color` (#20A48F) en todos → light **3,1** · oscuros 4,7–5,8
+       · `--accent-hover` (#1B8B79) en todos → light 4,19 · forest **3,66** y
+         ocean **3,49**
+       · lo de abajo                         → light **5,87** · oscuros 4,7–5,8
+
+     Así que el ink va por tema, como el resto del sistema: oscuro sobre claro y
+     claro sobre oscuro. El borde se queda con `--accent-color` siempre — no es
+     texto y no tiene umbral de lectura.
+
+     ⚠️ `--teal-700` es un paso de la paleta y no un token semántico, porque no
+     hay ningún accent semántico más oscuro que `--accent-hover`. Hay precedente
+     (`calendar.component.scss` usa `--teal-500`), y si algún día nace un
+     `--accent-strong`, este es su sitio. */
+  &:hover {
+    border-color: var(--accent-color);
+    color: var(--teal-700);
+
+    /* ⚠️ **`:host-context(.dark)` y NO `.dark &`**, y la diferencia no es de
+       estilo: con `.dark &` el compilador de Angular estampa el atributo de
+       encapsulación **también en el `.dark`** y sale
+       `.dark[_ngcontent-xxx] .skip-suggestion[_ngcontent-xxx]:hover`, que exige
+       ese atributo en el `<html>` — donde nunca va a estar. O sea una regla que
+       **no puede casar nunca**, escrita, compilada y muerta. Se vio leyendo el
+       `selectorText` ya compilado, no el SCSS.
+
+       Cubre los tres temas oscuros de una vez, porque `forest` y `ocean` llevan
+       `.dark` además de su clase. ⚠️ Y `login.component.scss` tiene el mismo
+       `.dark &`: si algo se ve raro allí en oscuro, es esto. */
+    :host-context(.dark) & {
+      color: var(--accent-color);
+    }
+  }
+}
+
 .exceptions-card {
   .badge-count {
     margin-left: auto;

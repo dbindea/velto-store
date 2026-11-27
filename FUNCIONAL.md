@@ -323,6 +323,21 @@ Saltarse un paso es posible, pero **nunca en silencio**. Requiere
 `buildWorkflowException(action, reason, createdBy)` con motivo obligatorio de al menos
 3 caracteres, que se persiste en `reservation.workflowExceptions[]`.
 
+**La entrega a crédito es el caso de negocio que esto sostiene.** Hay clientes
+—los de la agencia— que se llevan el coche **sin pagar** y pagan al terminar. Se
+hace con «Saltar este paso» sobre la entrega: el coche sale, la deuda sigue viva
+en el panel y la reserva **no se puede cerrar** hasta cobrarla. Lo que no hay, a
+propósito, es una marca de «cliente a crédito» que deje pasar el control sola:
+eso convertiría la excepción en el camino normal y borraría la decisión por
+alquiler, que es lo único que deja saber después cuántos coches salieron sin
+cobrar y por qué.
+
+Desde el 27 de noviembre de 2026 el diálogo ofrece **motivos habituales** —«Cliente
+a crédito: paga al final del alquiler», «Contrato firmado en papel»— para que el
+mismo acuerdo no quede escrito de diez maneras distintas. Se ofrecen según **lo
+que bloquea** el paso, no según el paso, y hay que pulsarlos: no se rellenan
+solos.
+
 ### Timeline
 
 Cada reserva muestra su progreso visual con los pasos completados, el actual destacado y los

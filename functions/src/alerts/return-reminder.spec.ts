@@ -359,4 +359,49 @@ describe('mensajeRecordatorio', () => {
     const m = mensajeRecordatorio(base, base_url);
     expect(m).toContain('<b>Mañana termina un alquiler</b>');
   });
+
+  /**
+   * Lo que falta por cobrar (27 de noviembre de 2026). Lo pidió Dorel al
+   * plantear las entregas a crédito de gate2fly: el coche sale sin pagar y el
+   * día antes de la devolución es cuando hace falta saber que hay que cobrar.
+   */
+  describe('el pendiente de cobro', () => {
+    it('lo dice, con el importe en euros', () => {
+      const m = mensajeRecordatorio({ ...base, pendienteDeCobro: 450 }, base_url);
+      expect(m).toContain('Pendiente de cobro');
+      // Formato español, que es el del chat: coma decimal y el euro detrás.
+      expect(m).toContain('450,00');
+      expect(m).toContain('€');
+    });
+
+    /**
+     * ⚠️ **ESTE es el test que importa, y es la condición con la que se pidió.**
+     * La cifra va en la cabecera, que lee Dorel. Dentro del `<pre>` sería un
+     * recordatorio de deuda pegado en el WhatsApp de alguien a quien se le está
+     * ofreciendo una prórroga — y el bloque se copia de un toque, así que se
+     * mandaría sin verlo.
+     */
+    it('NUNCA se cuela en el texto que se copia al cliente', () => {
+      const m = mensajeRecordatorio({ ...base, pendienteDeCobro: 450 }, base_url);
+      const dentro = m.slice(m.indexOf('<pre>') + 5, m.indexOf('</pre>'));
+      expect(dentro).not.toContain('Pendiente de cobro');
+      expect(dentro).not.toContain('450');
+      // Ni por el enlace de WhatsApp, que lleva el mismo texto codificado.
+      expect(m.slice(m.indexOf('wa.me'))).not.toContain('Pendiente');
+      // Y el texto del cliente sigue siendo exactamente el del compositor.
+      expect(dentro).toBe(mensajeParaCliente(base));
+    });
+
+    /**
+     * ⚠️ **Sin deuda no se escribe «0,00 €».** Un «Pendiente de cobro 0,00 €»
+     * impreso encima de un importe de verdad es cómo se perdió de vista un cargo
+     * de 145 € en la ficha de una reserva. Lo que no consta se calla.
+     */
+    it('un alquiler cobrado deja el aviso igual que estaba', () => {
+      const cobrado = mensajeRecordatorio(base, base_url);
+      expect(cobrado).not.toContain('Pendiente de cobro');
+      expect(cobrado).not.toContain('0,00');
+      expect(mensajeRecordatorio({ ...base, pendienteDeCobro: 0 }, base_url)).toBe(cobrado);
+    });
+  });
 });

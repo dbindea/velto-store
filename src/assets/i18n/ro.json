@@ -1772,7 +1772,12 @@
     "startPickup": "Începe predarea",
     "startReturn": "Începe returnarea",
     "unsettledDeposit": "Garanție nerezolvată",
-    "missingReturn": "Vehiculul nu a fost încă returnat"
+    "missingReturn": "Vehiculul nu a fost încă returnat",
+    "skipReasonSuggestions": "Motive frecvente:",
+    "skipReasons": {
+      "creditClient": "Client pe credit: plătește la finalul închirierii",
+      "paperContract": "Contract semnat pe hârtie"
+    }
   },
   "invoices": {
     "reservationWithoutVat": "Această rezervare a fost convenită fără TVA. O factură îl include, deci totalul nu va coincide cu suma încasată: verifică baza înainte de emitere, pentru că o factură emisă nu se poate edita sau șterge.",

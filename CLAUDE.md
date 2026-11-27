@@ -553,6 +553,25 @@ Presupuesto → Reserva → Cliente → Pago señal → Contrato PDF
 
 Para saltarse un paso hay que llamar `buildWorkflowException(action, reason, createdBy)` con motivo obligatorio (mín. 3 caracteres), que se persiste en `reservation.workflowExceptions[]`.
 
+⚠️ **La ENTREGA A CRÉDITO se hace por aquí, y es un caso de negocio, no un
+apaño.** Hay clientes —los de la agencia— que se llevan el coche sin pagar y
+pagan al terminar: «Saltar este paso» sobre `startPickup` con su motivo. La deuda
+sigue viva (`rentalDebtOf()` en el panel) y `canCloseReservation()` no deja cerrar
+hasta cobrarla. **No hay bandera de «cliente a crédito» que deje pasar el guard
+sola, y no debe haberla**: convertiría la excepción en el camino normal y borraría
+la decisión por alquiler, que es lo único que permite saber después cuántos coches
+salieron sin cobrar. Mismo razonamiento que `canCreateReservationForClient()`.
+
+⚠️ **Los motivos sugeridos van por lo que BLOQUEA, no por la acción**
+(`skipReasonSuggestions()`, 27 de noviembre de 2026). `canStartPickup()` deniega
+por cuatro razones en orden —firma, señal, resto, fianza—, así que indexar por la
+acción pondría «Contrato firmado en papel» a un clic cuando lo que falta es el
+dinero: una frase **falsa**, firmada con nombre y fecha, sobre por qué salió un
+coche sin cobrar. Y **no se rellenan solos**: hay que pulsarlos, por la misma
+razón que `suggestExtraKmCharge()` no rellena el importe — *«si se me olvida lo
+guardo sin querer»*. `closeReservation` no lleva ninguno: cerrar sin cobrar es
+dejar de esperar ese dinero, y eso no merece un atajo.
+
 ⚠️ **`canCreateReservationForClient()` no admite excepción.** Un cliente `blocked` no puede
 tener reserva nueva, y punto: saltarse un paso es un atajo operativo, pero alquilar a alguien
 a quien has bloqueado es una decisión sobre ese cliente y se toma en su ficha, cambiándole el
@@ -2880,6 +2899,26 @@ que salen a una hora de distancia, más vale tenerlo claro. El de las 9:00 cuent
 lo que hay que **preparar** y llega por correo; este trae lo que hay que
 **escribirle a una persona** y llega por Telegram. El día es el de antes porque a
 las 9:00 del día de la devolución el cliente ya está de camino.
+
+⚠️ **Desde el 27 de noviembre lleva lo que falta por cobrar, y SOLO en la
+cabecera.** Lo pidió Dorel con las entregas a crédito encima de la mesa: el coche
+sale sin pagar, así que el día antes de la devolución es cuando hace falta saber
+que hay que cobrar al recibirlo. La cifra **no puede entrar en el `<pre>`** —sería
+un recordatorio de deuda pegado en el WhatsApp de alguien a quien se le está
+ofreciendo una prórroga, y el bloque se copia de un toque, o sea que se mandaría
+sin verlo—. Hay test de que no se cuela, también por el enlace de `wa.me`.
+
+⚠️ **Y si no se debe nada, no se escribe «0,00 €».** Misma regla que el resto: lo
+que no consta se calla. Un «Pendiente de cobro 0,00 €» impreso encima de un
+importe real es exactamente cómo se perdió de vista un cargo de 145 € en la ficha
+de una reserva.
+
+⚠️ **La cifra sale de `initialPayment`/`remainingPayment`, NUNCA de
+`paymentSummary`** (`pendienteDeCobro()`, gemela de `rental-debt.util.ts`). Y se
+comprobó en vivo que importa: la reserva de prueba tenía `paymentSummary` diciendo
+`totalPending: 0` mientras debía **149,65 €**. La copia desnormalizada se queda
+vieja **respondiendo `0` en vez de fallar**, así que el aviso habría dicho «nada
+pendiente» justo del caso para el que se añadió.
 
 ⚠️ **Uno por reserva, no un mensaje con la lista.** El valor entero está en que
 el texto del cliente va en un `<pre>`, que en Telegram **se copia tocándolo**:

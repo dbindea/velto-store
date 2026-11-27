@@ -6,8 +6,10 @@
 >
 > **Orden de lectura:** **§ 2 septvicies**, que es lo último que pasó (27 de
 > noviembre: el recordatorio de la prórroga movido a las **10:00** en los dos
-> entornos, el saludo del cliente que **dependía del `cron` sin decirlo**, y la
-> entrega a crédito, que resultó estar ya construida); después
+> entornos y diciendo ya lo que falta cobrar, el saludo del cliente que
+> **dependía del `cron` sin decirlo**, la entrega a crédito —que resultó estar ya
+> construida— y dos fallos de CSS que **solo se vieron midiendo**: un token que
+> no existe y un `.dark &` que no puede casar nunca); después
 > **§ 2 sexvicies** (9 de
 > noviembre: el TPV de producción a nombre de VELTO, la señal cobrable desde la
 > web, el sobre que dice que un correo al cliente ya salió, y el `index.html`
@@ -3057,10 +3059,11 @@ cualquier fecha sin hora a `T10:00`, con test de ello.
 
 ---
 
-## 2 septvicies. El 27 de noviembre — el aviso de la prórroga, por la mañana
+## 2 septvicies. El 27 de noviembre — el aviso por la mañana y la entrega a crédito
 
 Dos peticiones de Dorel. La primera era un cambio de hora; la segunda resultó
-estar **ya construida**, y eso también es un resultado.
+estar **ya construida**, y eso también es un resultado — lo que se construyó
+encima fue lo que le faltaba para repetirse bien.
 
 ### El recordatorio pasó de las 17:00 a las 10:00
 
@@ -3114,33 +3117,75 @@ Comprobado **contra la function desplegada** en desarrollo, no solo en los tests
 `previewReturnReminders` con `fecha: '2026-12-03'` devuelve el aviso de la
 devolución del 4, y el bloque que se copia empieza por **«Buenos días Andreea,»**.
 
-### La entrega sin pago ya existía, y se queda como está
+### La entrega sin pago ya existía; lo que faltaba era dejar rastro uniforme
 
 La segunda petición —*«necesito poder realizar la entrega sin pago en casos muy
-excepcionales»*, los clientes de gate2fly, que pagan al final— **no necesitó
-código**: es la **entrega a crédito** que ya está construida y que el propio
-`skipStepHint` describe con esas palabras («entregar el coche a un cliente de
-confianza que pagará más tarde»). Son tres piezas que ya estaban conectadas:
-«Saltar este paso» con motivo obligatorio sobre `startPickup`, el guard honrando
-la excepción **en la pantalla y en el servicio**, y la deuda siguiendo viva en
-`rentalDebtOf()` + `canCloseReservation()`.
+excepcionales»*, los clientes de gate2fly, que pagan al final— **no necesitaba
+mecanismo nuevo**: es la **entrega a crédito** que ya está construida y que el
+propio `skipStepHint` describe con esas palabras («entregar el coche a un cliente
+de confianza que pagará más tarde»). Tres piezas ya conectadas: «Saltar este
+paso» con motivo obligatorio sobre `startPickup`, el guard honrando la excepción
+**en la pantalla y en el servicio**, y la deuda viva en `rentalDebtOf()` +
+`canCloseReservation()`.
 
-⚠️ **Y no se le añadió una marca de «cliente a crédito» al cliente, que es lo
-primero que se piensa.** Una bandera que deje pasar el guard sola convierte la
-excepción en el camino normal y se lleva por delante lo único que hace que esto
-sea seguro: la **decisión por alquiler**, con su motivo, su autor y su fecha. Es
-el mismo razonamiento por el que `canCreateReservationForClient()` no admite
-excepción. Lo que sí queda propuesto a Dorel está en § 5.
+Lo que sí se hizo, con su elección delante (§ 5 bis): **motivos sugeridos**
+(M-73) y **lo que falta cobrar en el aviso de las 10:00** (M-72). Y lo que **no**
+se hizo, a propósito: una marca de «cliente a crédito» que deje pasar el guard
+sola.
+
+### Dos fallos de CSS que solo aparecieron midiendo, los dos recién escritos
+
+Salieron comprobando en el navegador la fila de motivos sugeridos, y los dos se
+leen bien en el SCSS:
+
+1. ⚠️ **`var(--primary-color)` NO EXISTE en este proyecto.** El token es
+   `--accent-color`. Escrito así, el `color` del hover era inválido y el
+   navegador lo resolvió a **negro puro** — ilegible en los tres temas oscuros,
+   mientras el reposo se veía perfecto. Lo destapó `getComputedStyle()` **con el
+   ratón encima**: la variable contestaba cadena vacía.
+2. ⚠️ **`.dark &` dentro de un componente NO PUEDE CASAR NUNCA.** Angular estampa
+   el atributo de encapsulación también en el `.dark` y compila
+   `.dark[_ngcontent-xxx] .foo[_ngcontent-xxx]`, que exige ese atributo en el
+   `<html>`. Lo correcto es **`:host-context(.dark)`**, que compila a
+   `.dark [_nghost-xxx] .foo[_ngcontent-xxx]`. Se vio leyendo el `selectorText`
+   **ya compilado**, no el fuente. ⚠️ `login.component.scss` lleva el mismo
+   `.dark &` desde antes: si algo se ve raro allí en oscuro, es esto.
+
+Y una trampa al **medir** que conviene no repetir: un bucle que cambia
+`documentElement.className` y lee `getComputedStyle()` **en el mismo tick**
+devuelve el valor de antes para las reglas que dependen de un antepasado. Los
+cuatro temas salían idénticos y parecía que el arreglo no funcionaba. **Una
+llamada para poner el tema, otra para medir.**
+
+Las tres medidas del hover, que explican por qué el ink va por tema (0,72rem, o
+sea AA pide 4,5): `--accent-color` en todos → light **3,1**; `--accent-hover` en
+todos → forest **3,66** y ocean **3,49**; lo que quedó —`--teal-700` en claro y
+`--accent-color` en oscuro— → **5,87 / 5,76 / 4,94 / 4,71**.
 
 ---
 
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
 
-⚠️ **A 27 de noviembre de 2026, al cerrar: NADA de functions.** `sendReturnReminders`
-y `previewReturnReminders` están desplegadas en los **dos** proyectos con la hora
-nueva, y comprobado en Cloud Scheduler que las dos la tienen (§ 2 septvicies). No
-hay frontend que publicar: el cambio del día es solo de functions. Lo que queda
-sobre `master` es el commit del día en `develop`.
+⚠️ **A 27 de noviembre de 2026, al cerrar: las functions SÍ, el frontend NO.**
+
+- **Functions, hechas en los dos proyectos.** `sendReturnReminders` y
+  `previewReturnReminders` llevan la hora nueva y el pendiente de cobro.
+  Comprobado por nombres y no por la cifra: producción da **35** functions,
+  **cero** de la AEAT, y las dos de hoy dentro. Y Cloud Scheduler dice
+  `0 10 * * *` `Europe/Madrid` en los dos.
+- **Frontend, pendiente del merge a `master`.** Los motivos sugeridos (M-73) son
+  cambio de aplicación y los publica el CI al mezclar. ⚠️ **Desarrollo ya los
+  tiene**, porque se desplegó `deploy:dev:hosting` varias veces para comprobarlos
+  en pantalla; o sea que `velto-store.web.app` corre una build de `develop` hasta
+  el próximo merge.
+
+Cómo salió lo de functions:
+
+```bash
+# Las dos juntas, por nombre y en los dos proyectos.
+npx firebase deploy --only functions:sendReturnReminders,functions:previewReturnReminders --project dev
+npx firebase deploy --only functions:sendReturnReminders,functions:previewReturnReminders --project prod
+```
 
 ⚠️ **A 9 de noviembre de 2026, al cerrar: NADA.** El árbol estaba limpio y todo el
 trabajo del día —las cuatro cosas de § 2 sexvicies— en los dos entornos.
@@ -3469,13 +3514,13 @@ confirmarse, que es justo lo que el campo existe para evitar.
 quien le dice a la web si pinta el botón. Con una sola, o el botón no sale o
 sale y no cobra.
 
-### 5 bis. La entrega a crédito de gate2fly: tres opciones, y la que yo recomiendo
+### 5 bis. La entrega a crédito de gate2fly — RESUELTA el 27 de noviembre de 2026
 
-Planteado por Dorel el 27 de noviembre de 2026: los clientes de gate2fly se
-llevan el coche **sin pago inicial** y pagan al terminar, y necesita poder
-entregar sin cobrar «en casos muy excepcionales».
+Planteado por Dorel ese día: los clientes de gate2fly se llevan el coche **sin
+pago inicial** y pagan al terminar, y necesita poder entregar sin cobrar «en
+casos muy excepcionales».
 
-⚠️ **Lo primero, porque cambia la pregunta: hoy ya se puede, y sin tocar nada.**
+⚠️ **Lo primero, porque cambia la pregunta: ya se podía, y sin tocar nada.**
 Son dos cosas distintas y solo una necesitaba algo:
 
 | | Cómo se hace hoy | ¿Hace falta excepción? |
@@ -3487,38 +3532,33 @@ Y la deuda **no se perdona**: `rentalDebtOf()` la mantiene en el panel con el
 rótulo que toca —«Alquiler pendiente · El coche ya está entregado y sin cobrar»—
 y `canCloseReservation()` no deja cerrar el alquiler hasta cobrarlo.
 
-Lo que queda por decidir es si eso basta para un acuerdo que **repite**, porque
-hoy el motivo es texto libre tecleado desde cero cada vez:
+Lo único flojo era que el motivo se tecleaba desde cero cada vez, así que el
+**mismo** acuerdo quedaba escrito distinto en cada alquiler y «¿cuántas entregas
+a crédito llevamos?» no se podía contestar. De las tres opciones que se le
+plantearon, **Dorel eligió la segunda**: motivos sugeridos en el diálogo.
 
-1. **Dejarlo como está.** Cero código. El coste es que el motivo se escribe
-   distinto cada vez, así que dentro de seis meses no hay forma de listar «las
-   entregas a crédito» — ni de contar cuántas se hicieron ni a quién.
-2. **Motivos sugeridos en el diálogo de saltar el paso** (recomendado). Un par de
-   botones que rellenan el texto —«Cliente a crédito: paga al final del
-   alquiler», «Contrato firmado en papel»—, editables. No añade mecanismo nuevo
-   ni afloja ningún guard: sigue siendo una decisión por alquiler, con su autor y
-   su fecha, y el registro queda **uniforme**, que es lo que lo hace consultable.
-3. **Una marca «paga al final» en la ficha del cliente.** Más trabajo, y hay que
-   decidir qué hace: si solo **avisa y prerrellena**, es la opción 2 con memoria;
-   si **deja pasar el guard sola**, no.
+Lo construido (M-73): `skipReasonSuggestions()` en el util, con tests, y una fila
+de botones bajo «Motivo». ⚠️ **Van por lo que BLOQUEA, no por la acción**, y ese
+es el detalle que lo hace fiable: `canStartPickup()` deniega por cuatro razones
+en orden, así que indexar por la acción pondría «Contrato firmado en papel» a un
+clic cuando lo que falta es el dinero — una frase falsa, firmada con nombre y
+fecha, sobre por qué salió un coche sin cobrar. ⚠️ **Y no se rellenan solos.**
 
-⚠️ **Por qué no la automática, aunque sea lo primero que se piensa.** Una bandera
-que entregue sin cobrar sin preguntar convierte la excepción en el camino normal
-y se lleva por delante lo único que hace esto seguro: la decisión **por
-alquiler**, con motivo, autor y fecha. Es el mismo razonamiento escrito en
-`canCreateReservationForClient()`, que no admite excepción porque alquilar a
-quien has bloqueado es una decisión **sobre ese cliente** y va en su ficha. Y
-nótese que son clientes de **otra empresa del mismo dueño**: el día que gate2fly
-deje de pagar a tiempo, lo que hará falta es poder ver cuántos coches hay fuera
-sin cobrar, no que la aplicación haya dejado de preguntar.
+⚠️ **Lo que se descartó, y conviene que siga descartado:** la tercera opción, una
+marca de «cliente a crédito» que deje pasar el guard sola. Convierte la excepción
+en el camino normal y borra la decisión **por alquiler** —motivo, autor, fecha—,
+que es lo único que permite saber después cuántos coches salieron sin cobrar. Es
+el razonamiento de `canCreateReservationForClient()`. Y nótese que son clientes
+de **otra empresa del mismo dueño**: el día que gate2fly se retrase, lo que hará
+falta es ver cuántos coches hay fuera sin cobrar, no que la aplicación haya
+dejado de preguntar.
 
-⚠️ **Y aquí es donde la segunda pregunta se junta con la primera.** El aviso de
-las 10:00 **no dice lo que falta cobrar**, por decisión escrita en
-[avisos-telegram.md](avisos-telegram.md): mezclarlo convertiría un aviso
-comercial en uno de cobro. Con entregas a crédito de por medio, el día antes de
-la devolución es exactamente cuando hace falta saberlo. Si Dorel lo quiere, el
-sitio es **la cabecera** —nunca el texto del cliente— y la cifra sale de
-`payments`, nunca de `reservation.paymentSummary`.
+⚠️ **Y aquí la segunda pregunta se juntó con la primera.** El aviso de las 10:00
+**no decía lo que falta cobrar**, por decisión escrita en
+[avisos-telegram.md](avisos-telegram.md). Dorel la cambió el mismo día (M-72):
+con entregas a crédito, el día antes de la devolución es justo cuando hace falta.
+La condición se conservó entera — va en la **cabecera**, nunca en el texto del
+cliente, con test de que no se cuela ni por el enlace de `wa.me`.
 
 ### Lo que queda del pago de la señal, y no bloquea nada
 

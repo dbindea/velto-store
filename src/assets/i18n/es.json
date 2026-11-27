@@ -1772,7 +1772,12 @@
     "startPickup": "Iniciar entrega",
     "startReturn": "Iniciar devolución",
     "unsettledDeposit": "Fianza pendiente de resolver",
-    "missingReturn": "Falta devolver el vehículo"
+    "missingReturn": "Falta devolver el vehículo",
+    "skipReasonSuggestions": "Motivos habituales:",
+    "skipReasons": {
+      "creditClient": "Cliente a crédito: paga al final del alquiler",
+      "paperContract": "Contrato firmado en papel"
+    }
   },
   "invoices": {
     "reservationWithoutVat": "Esta reserva se pactó sin IVA. Una factura sí lo lleva, así que el total no coincidirá con lo que se cobró: revisa la base antes de emitir, porque una factura emitida no se edita ni se borra.",

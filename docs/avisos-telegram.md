@@ -373,8 +373,35 @@ queda cuando el pitido falla, y el que se puede buscar dentro de seis meses.
 Hoy el webhook no manda ninguno. Está pendiente, y reutiliza la cáscara de
 `functions/src/alerts/email-shell.ts`.
 
-**Saber si falta cobrar algo.** El recordatorio de las 10:00 no lo dice, a
-propósito: el día antes de la devolución es cuando interesa saberlo, pero
-mezclarlo con el mensaje de la prórroga convierte un aviso comercial en un aviso
-de cobro. Si hace falta, el sitio es la cabecera —nunca el texto del cliente— y
-la cifra se deriva de `payments`, nunca de `reservation.paymentSummary`.
+~~**Saber si falta cobrar algo.**~~ ✅ **Hecho el 27 de noviembre de 2026.** La
+decisión escrita aquí era no decirlo —mezclarlo con el mensaje de la prórroga
+convierte un aviso comercial en uno de cobro—, y la cambió Dorel al plantear las
+**entregas a crédito** de los clientes de la agencia: si el coche salió sin
+pagar, el día antes de la devolución es justo cuando hay que saber que hay que
+cobrar al recibirlo. Lo que se conservó entero es la condición: la cifra va en la
+**cabecera**, nunca en el texto del cliente, y sale de `initialPayment` y
+`remainingPayment`, nunca de `paymentSummary`.
+
+```
+🔁 Mañana termina un alquiler
+
+Renault Clio · 4466LKK
+Andreea Mitoseriu · +34 600 111 222
+Devolución mañana 04/12 a las 10:00
+
+💰 Pendiente de cobro: 149,65 €
+
+Para el cliente (tócalo para copiarlo):
+…
+```
+
+⚠️ **Sin deuda no se escribe «0,00 €»**: el aviso queda exactamente como estaba.
+
+⚠️ **Y `paymentSummary` habría mentido, medido en desarrollo ese mismo día:** la
+reserva de la prueba lo tenía en `totalPending: 0` mientras debía 149,65 €. Esa
+copia se queda vieja **respondiendo `0` en vez de fallar**, así que el aviso
+habría dicho «nada pendiente» justo del caso para el que se añadió. La cuenta
+vive en `pendienteDeCobro()`
+([functions/src/alerts/rental-debt.ts](../functions/src/alerts/rental-debt.ts)),
+**gemela de `src/app/shared/utils/rental-debt.util.ts`**: si cambia la regla
+allí, cambia aquí, y los dos juegos de tests afirman los mismos casos.

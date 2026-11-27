@@ -27,7 +27,7 @@
  * es un mensaje que nadie mira hasta que sale mal delante de un cliente.
  */
 
-import { esc } from './telegram';
+import { esc, euros } from './telegram';
 import { formatPhone } from '../public/booking-request-core';
 /*
  * ⚠️ **La hora se pide prestada, no se vuelve a calcular.** Solo hace falta
@@ -80,6 +80,19 @@ export interface DevolucionManana {
    * dice que el parte falta, que además es trabajo pendiente de verdad.
    */
   sinParteDeEntrega?: boolean;
+  /**
+   * Lo que falta por cobrar del **alquiler**, en euros. Ausente o 0 = nada.
+   *
+   * ⚠️ **Va SOLO en la cabecera, nunca en el texto del cliente**, y es la
+   * condición con la que Dorel lo pidió el 27 de noviembre de 2026. Dentro del
+   * `<pre>` sería un recordatorio de deuda pegado en el WhatsApp de alguien a
+   * quien se le está ofreciendo una prórroga; la cifra es para quien decide si
+   * hay que cobrar al recibir el coche. Hay test de que no se cuela.
+   *
+   * ⚠️ **Y la fianza no entra**: ver `pendienteDeCobro()`, que es quien lo
+   * calcula y la gemela de `rental-debt.util.ts` de la aplicación.
+   */
+  pendienteDeCobro?: number;
 }
 
 /**
@@ -264,6 +277,20 @@ export function mensajeRecordatorio(
 
   if (d.sinParteDeEntrega) {
     lineas.push('', '⚠️ Sin parte de entrega: la reserva sigue sin entregar en la aplicación.');
+  }
+
+  /**
+   * Lo que falta por cobrar, que con una entrega a crédito es la mitad del
+   * trabajo del día siguiente.
+   *
+   * ⚠️ **Solo si hay deuda, y nunca «0,00 €».** Es la regla de la casa —lo que
+   * no consta se calla— y aquí además tiene antecedente: un «Pendiente de cobro
+   * 0,00 €» impreso tres líneas encima de un importe de verdad es exactamente
+   * cómo se perdió de vista un cargo de 145 € en la ficha de una reserva. Un
+   * alquiler ya cobrado deja el aviso igual que estaba.
+   */
+  if ((d.pendienteDeCobro ?? 0) > 0) {
+    lineas.push('', `💰 Pendiente de cobro: <b>${esc(euros(d.pendienteDeCobro as number))}</b>`);
   }
 
   lineas.push('', 'Para el cliente (tócalo para copiarlo):', `<pre>${esc(texto)}</pre>`);

@@ -15,7 +15,7 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
-## Estado a 27 de noviembre de 2026 — el aviso de la prórroga, por la mañana
+## Estado a 27 de noviembre de 2026 — el aviso por la mañana y la entrega a crédito
 
 Cerrada **M-71**: `sendReturnReminders` sale a las **10:00** de Madrid y no a las
 17:00. Lo pidió Dorel ese día —*«así puedo actuar con antelación»*— y el **día no
@@ -38,6 +38,39 @@ programación. Ahora lo deriva `saludoDe()` de la hora de Madrid en que se
 ⚠️ **La hora vive en Cloud Scheduler, así que el cambio pide DESPLIEGUE.** Editar
 el `schedule` y no desplegar deja el aviso saliendo a la hora vieja en los dos
 proyectos, sin nada en el repositorio que lo delate.
+
+Cerradas también **M-72** y **M-73**, las dos del mismo día y de la misma
+conversación: Dorel preguntó cómo entregar sin pago a los clientes de la agencia,
+que pagan al terminar.
+
+✅ **M-72 · El aviso dice lo que falta cobrar.** En la **cabecera** —«💰 Pendiente
+de cobro: 149,65 €»—, nunca en el texto que se copia al cliente, y solo si hay
+deuda. Revierte una decisión escrita (no decirlo, para no mezclar un aviso
+comercial con uno de cobro) porque con entregas a crédito el dato deja de ser un
+extra. ⚠️ **Y la prueba en desarrollo enseñó por qué la fuente importa:** la
+reserva tenía `paymentSummary.totalPending: 0` mientras debía 149,65 €. Esa copia
+se queda vieja **respondiendo `0` en vez de fallar**.
+
+✅ **M-73 · Motivos habituales al saltarse un paso.** Entregar sin cobrar **ya se
+podía** —«Saltar este paso» con motivo obligatorio—, así que no hacía falta
+mecanismo nuevo. Lo que fallaba es que el motivo era texto libre desde cero, y el
+mismo acuerdo quedaba escrito distinto cada vez. Ahora el diálogo ofrece el
+motivo que corresponde a **lo que bloquea** el paso, hay que pulsarlo y queda
+editable.
+
+⚠️ **Lo que NO se hizo, y es la decisión que más vale escribir:** una marca de
+«cliente a crédito» en la ficha que deje pasar el guard sola. Convertiría la
+excepción en el camino normal y borraría la decisión por alquiler —con su motivo,
+su autor y su fecha—, que es lo único que permite saber después cuántos coches
+salieron sin cobrar. Mismo razonamiento que `canCreateReservationForClient()`.
+
+⚠️ **Y dos fallos de CSS que solo aparecieron midiendo en el navegador**, los dos
+en código recién escrito y los dos invisibles leyendo el SCSS:
+`var(--primary-color)` **no existe** en este proyecto —el hover se resolvía a
+negro puro, ilegible en los temas oscuros—, y `.dark &` dentro de un componente
+compila a `.dark[_ngcontent-xxx] …`, o sea una regla que **no puede casar nunca**
+porque exige el atributo de encapsulación en el `<html>`. Lo correcto es
+`:host-context(.dark)`. ⚠️ `login.component.scss` tiene el mismo `.dark &`.
 
 ---
 

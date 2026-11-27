@@ -1403,6 +1403,31 @@
             <label class="field-label required" for="skip-reason">
               {{ 'workflow.exceptionReason' | translate }}
             </label>
+
+            <!-- Motivos habituales para ESTE bloqueo.
+                 No se rellenan solos: hay que pulsarlos, y el texto queda
+                 editable. Un motivo puesto por la aplicación firmaría en nombre
+                 de quien no tomó la decisión. La lista la decide
+                 `skipReasonSuggestions()`, donde está escrito por qué va por el
+                 motivo del bloqueo y no por la acción. -->
+            @if (skipSuggestions().length) {
+              <div class="skip-suggestions">
+                <span class="skip-suggestions-label">
+                  {{ 'workflow.skipReasonSuggestions' | translate }}
+                </span>
+                @for (sugerencia of skipSuggestions(); track sugerencia) {
+                  <button
+                    class="skip-suggestion"
+                    type="button"
+                    (click)="useSkipSuggestion(sugerencia)"
+                  >
+                    <i class="pi pi-plus-circle"></i>
+                    {{ sugerencia | translate }}
+                  </button>
+                }
+              </div>
+            }
+
             <textarea
               id="skip-reason"
               class="form-control"

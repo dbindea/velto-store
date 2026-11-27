@@ -58,8 +58,13 @@ export interface CobroParaAvisar {
  * Dorel. Los documentos del cliente sí siguen el idioma de la plataforma, y
  * esa distinción está escrita en la regla de los nombres de fichero — lo que
  * se **sube** no se traduce, lo que se **lee** sí.
+ *
+ * ⚠️ **Se exporta por lo mismo que `esc()`: hay más de un aviso con dinero
+ * dentro.** El recordatorio de devolución enseña desde el 27 de noviembre de
+ * 2026 lo que falta cobrar, y una segunda copia de este formateo es una cifra
+ * que un día se escribirá de otra manera en el mismo chat.
  */
-function euros(n: number): string {
+export function euros(n: number): string {
   return new Intl.NumberFormat('es-ES', {
     style: 'currency',
     currency: 'EUR'

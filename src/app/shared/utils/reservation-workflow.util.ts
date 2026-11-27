@@ -500,6 +500,52 @@ export const EXCEPTIONABLE_ACTIONS = [
 
 export type ExceptionableAction = (typeof EXCEPTIONABLE_ACTIONS)[number];
 
+/**
+ * Motivos sugeridos para saltarse un paso, indexados por **lo que lo bloquea**.
+ *
+ * Pedido por Dorel el 27 de noviembre de 2026, y el problema que resuelve no es
+ * teclear menos: el motivo era texto libre escrito desde cero cada vez, así que
+ * el **mismo** acuerdo —los clientes de gate2fly, que se llevan el coche y pagan
+ * al terminar— quedaba registrado con una frase distinta en cada alquiler. Con
+ * eso, «¿cuántas entregas a crédito llevamos y de quién?» no se puede contestar
+ * ni leyendo las excepciones una por una.
+ *
+ * ⚠️ **Van por el MOTIVO del bloqueo y no por la acción**, que es lo que las
+ * hace fiables. `canStartPickup()` deniega por cuatro razones distintas en orden
+ * —firma, señal, resto, fianza— y ofrecer «Contrato firmado en papel» cuando lo
+ * que falta es el dinero es poner delante del operador una frase **falsa** a un
+ * clic de distancia. La sugerencia que se ve corresponde al texto que la
+ * pantalla acaba de enseñar.
+ *
+ * ⚠️ **Y NO se rellenan solas: hay que pulsarlas.** Es la lección de
+ * `suggestExtraKmCharge()` —*«si se me olvida lo guardo sin querer»*—: un valor
+ * que la aplicación pone por su cuenta acaba firmando una decisión que nadie
+ * tomó. Aquí lo que se firma es el motivo por el que salió un coche sin cobrar.
+ *
+ * ⚠️ **`closeReservation` no lleva ninguna, a propósito.** El caso existe —una
+ * entrega a crédito ya devuelta y sin cobrar es justo lo que deja el cierre
+ * bloqueado—, pero cerrarla significa **dejar de esperar ese dinero**, y eso no
+ * es una rutina que merezca un atajo. Lo que toca ahí es cobrar; si de verdad
+ * hay que cerrar sin cobrar, que cueste escribir por qué.
+ */
+export const SKIP_REASON_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = {
+  'workflow.missingSignature': ['workflow.skipReasons.paperContract'],
+  'workflow.missingInitialPayment': ['workflow.skipReasons.creditClient'],
+  'workflow.missingRemainingPayment': ['workflow.skipReasons.creditClient']
+};
+
+/**
+ * Las claves i18n de los motivos que se le ofrecen para este bloqueo, o vacío.
+ *
+ * Vacío es un resultado normal y la pantalla no pinta nada: un bloqueo sin
+ * motivo habitual —la fianza sin resolver, un parte de entrega a medias— no
+ * gana nada con una frase inventada para rellenar el hueco.
+ */
+export function skipReasonSuggestions(action: string, blockedReason: string): readonly string[] {
+  if (action === 'closeReservation') return [];
+  return SKIP_REASON_SUGGESTIONS[blockedReason] ?? [];
+}
+
 /** True if at least one `workflowExceptions[]` entry exists for the action. */
 export function hasWorkflowException(
   ctx: WorkflowContext,
@@ -561,6 +607,7 @@ export const Workflow = {
   canWithException,
   hasWorkflowException,
   buildWorkflowException,
+  skipReasonSuggestions,
   getReservationTimelineSteps,
   // Exposed for convenience to service code.
   isDepositSettled,

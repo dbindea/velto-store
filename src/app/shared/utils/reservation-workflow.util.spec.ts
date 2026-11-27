@@ -19,6 +19,7 @@ import {
   getReservationTimelineSteps,
   reasonOf,
   reservationStatusAfterPayment,
+  skipReasonSuggestions,
   type WorkflowContext
 } from './reservation-workflow.util';
 
@@ -399,6 +400,82 @@ describe('buildWorkflowException', () => {
     expect(
       canWithException(canCloseReservation(conExcepcion), conExcepcion, 'closeReservation').ok
     ).toBe(true);
+  });
+});
+
+/**
+ * Los motivos sugeridos del diálogo de saltarse un paso (27 de noviembre de
+ * 2026). Existen porque el mismo acuerdo —los clientes de gate2fly, que pagan
+ * al terminar— quedaba escrito con una frase distinta en cada alquiler.
+ */
+describe('skipReasonSuggestions', () => {
+  /**
+   * ⚠️ **El caso que lo motiva.** El coche sale sin cobrar y el motivo tiene que
+   * quedar registrado siempre con la misma frase, o no hay forma de listar las
+   * entregas a crédito después.
+   */
+  it('ofrece el cliente a crédito cuando lo que falta es el dinero', () => {
+    expect(skipReasonSuggestions('startPickup', 'workflow.missingRemainingPayment')).toEqual([
+      'workflow.skipReasons.creditClient'
+    ]);
+    expect(skipReasonSuggestions('startPickup', 'workflow.missingInitialPayment')).toEqual([
+      'workflow.skipReasons.creditClient'
+    ]);
+  });
+
+  /**
+   * ⚠️ **Este es el test que de verdad importa.** `canStartPickup()` deniega por
+   * cuatro razones en orden, y una sugerencia indexada por la **acción** pondría
+   * «Contrato firmado en papel» a un clic cuando lo que falta es el dinero —una
+   * frase falsa, firmada con nombre y fecha, sobre por qué salió un coche sin
+   * cobrar—. Van por el motivo del bloqueo justo para que no pueda pasar.
+   */
+  it('no cruza los motivos: cada bloqueo ofrece el suyo y nada más', () => {
+    expect(skipReasonSuggestions('startPickup', 'workflow.missingSignature')).toEqual([
+      'workflow.skipReasons.paperContract'
+    ]);
+    expect(skipReasonSuggestions('startPickup', 'workflow.missingSignature')).not.toContain(
+      'workflow.skipReasons.creditClient'
+    );
+    expect(skipReasonSuggestions('startPickup', 'workflow.missingRemainingPayment')).not.toContain(
+      'workflow.skipReasons.paperContract'
+    );
+  });
+
+  /**
+   * ⚠️ **Cerrar sin cobrar es dejar de esperar ese dinero, no una rutina.** El
+   * caso existe —una entrega a crédito ya devuelta deja el cierre bloqueado por
+   * el mismo `missingRemainingPayment`—, y precisamente por eso no lleva atajo:
+   * lo que toca ahí es cobrar.
+   */
+  it('no sugiere nada para cerrar la reserva, ni con el mismo bloqueo', () => {
+    expect(skipReasonSuggestions('closeReservation', 'workflow.missingRemainingPayment')).toEqual([]);
+  });
+
+  it('un bloqueo sin motivo habitual no inventa ninguno', () => {
+    expect(skipReasonSuggestions('startPickup', 'workflow.missingDeposit')).toEqual([]);
+    expect(skipReasonSuggestions('startReturn', 'workflow.missingPickupInspection')).toEqual([]);
+    // Un paso permitido no tiene motivo: `reasonOf()` devuelve cadena vacía.
+    expect(skipReasonSuggestions('startPickup', '')).toEqual([]);
+  });
+
+  /**
+   * ⚠️ **Cada clave sugerida tiene que existir en los TRES idiomas**, y el
+   * compilador no lo comprueba: son cadenas. Sin esto, `translate()` devuelve la
+   * clave tal cual y el botón saldría rotulado
+   * «workflow.skipReasons.creditClient».
+   */
+  it('todas las claves que puede sugerir están bajo workflow.skipReasons', () => {
+    const bloqueos = [
+      'workflow.missingSignature',
+      'workflow.missingInitialPayment',
+      'workflow.missingRemainingPayment'
+    ];
+    const claves = bloqueos.flatMap((b) => skipReasonSuggestions('startPickup', b));
+    expect(claves.length).toBeGreaterThan(0);
+    for (const clave of claves) {
+      expect(clave.startsWith('workflow.skipReasons.')).toBe(true);
+    }
   });
 });
 

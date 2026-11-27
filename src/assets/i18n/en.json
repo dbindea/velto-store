@@ -1772,7 +1772,12 @@
     "startPickup": "Start pickup",
     "startReturn": "Start return",
     "unsettledDeposit": "Deposit still pending settlement",
-    "missingReturn": "The vehicle has not been returned yet"
+    "missingReturn": "The vehicle has not been returned yet",
+    "skipReasonSuggestions": "Common reasons:",
+    "skipReasons": {
+      "creditClient": "Customer on credit: pays at the end of the rental",
+      "paperContract": "Contract signed on paper"
+    }
   },
   "invoices": {
     "reservationWithoutVat": "This booking was agreed without VAT. An invoice does carry it, so the total will not match what was collected: check the taxable base before issuing, because an issued invoice cannot be edited or deleted.",
