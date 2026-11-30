@@ -46,12 +46,14 @@
 > no hay frontend que publicar—; y luego **§ 5**, con los huecos que
 > solo puede cerrar Dorel.
 >
-> ⚠️ **Al cerrar el 30 de noviembre lo que falta por desplegar son TRES
-> functions a producción**, y están dichas en § 2 ter:
-> `createBookingRequest`, `signContract` y `redsysNotificationWebhook`, con los
-> tres avisos nuevos de Telegram. **Desarrollo ya las tiene.** No hay frontend
-> que publicar: el cambio es todo de `functions/`. Producción sigue con **35**
-> functions y ninguna de la AEAT. Lo que falta aparte es de Dorel y está en § 5.
+> ⚠️ **Al cerrar el 30 de noviembre no queda NADA por desplegar.** Las tres
+> functions del día —`createBookingRequest`, `signContract` y
+> `redsysNotificationWebhook`, con los avisos nuevos de Telegram— están en los
+> **dos** entornos, medido con `functions:list --json`: producción sigue con
+> **35** functions, **ninguna** de la AEAT, y el secret del bot montado en
+> **cinco**. No hay frontend que publicar: el cambio es todo de `functions/` y
+> de comentarios. `develop` lleva el commit `fbd1809`; `master` sigue en
+> `0c37f1a` y **el merge es de Dorel**. Lo que falta aparte está en § 5.
 >
 > ✅ **Y los dos avisos programados ya han corrido SOLOS.** Medido el 9 de
 > noviembre: `sendReturnReminders` se disparó en **producción** el día 8 a las
@@ -3314,39 +3316,62 @@ del dato se lee en `widenToFullDays()` y no en la documentación.
   desarrollo**: solicitud **`P-YTP6TY`** creada con un `POST` real a
   `dev.veltorent.com/api/solicitud`, con los logs limpios de las cuatro líneas de
   fallo que escribe el transporte.
+- ⚠️ **Y el del cobro HUÉRFANO también**, que es el que nunca se iba a disparar
+  solo: se le mandó al webhook de desarrollo un aviso **firmado** de un pedido
+  inexistente (`PRUEBAAVISO1`, con `Ds_Response: '0000'`), contestó `200`, el log
+  dice `No payment found for order` y **ninguna** línea de fallo detrás. El
+  documento de prueba se borró.
+  Para repetirlo: `signRedsysParameters(b64, pedido, clave)` —ojo al **orden** de
+  los dos últimos, que puesto al revés da el error «debe decodificar a 16 o 24
+  bytes» y parece un problema de la clave—, y la clave se lee por `stdin` sin que
+  toque el disco.
 - ⚠️ **El de la firma NO está recorrido**, y se dice en vez de darlo por hecho:
   fabricar un contrato para firmarlo deja en `contracts` un documento que
   `firestore.rules` **no deja borrar ni al administrador**. Queda cubierto por los
   tests de composición, por el secret montado en lo desplegado y por el mismo
-  transporte que acaba de probarse en vivo. Se recorre la próxima vez que se firme
-  un contrato en desarrollo.
+  transporte que acaba de probarse en vivo por dos vías. Se recorre la próxima vez
+  que se firme un contrato en desarrollo.
+- ⚠️ **Y lo que encontró la revisión adversarial no lo había encontrado ninguna
+  otra comprobación**: el aviso de cobro anunciaba el **acumulado de la fila** en
+  vez de lo que cargó el banco (un resto de 30 € sobre una señal de 20 € en
+  efectivo salía como «50,00 €»). Pasaba el typecheck, los 888 tests y las dos
+  pruebas en vivo, porque las dos funciones implicadas son **correctas** y lo
+  equivocado era la llamada — y el comentario de la línea afirmaba justo lo
+  contrario de lo que hacía.
 
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
 
-⚠️ **A 30 de noviembre de 2026, al cerrar: desarrollo SÍ, producción PENDIENTE —
-y no hay frontend.** Todo el cambio del día vive en `functions/`, así que el CI
-no tiene nada que publicar.
+⚠️ **A 30 de noviembre de 2026, al cerrar: NADA.** Las tres functions del día
+están en los dos entornos y no hay frontend que publicar — el cambio es todo de
+`functions/` y de comentarios.
 
-- **Desarrollo, hecho.** `createBookingRequest`, `signContract` y
-  `redsysNotificationWebhook` con los tres avisos nuevos. Comprobado en lo
-  desplegado y no en el fuente: las **cinco** functions que montan
-  `TELEGRAM_BOT_TOKEN` lo tienen en la **última versión** del secret (v3), y
-  `velto-store` sigue con **40**.
-- **Producción, las mismas tres.** Van por nombre y en una sola tanda —son tres,
-  dentro de lo que la cuota aguanta—:
+- **Los dos entornos, hechos.** `createBookingRequest`, `signContract` y
+  `redsysNotificationWebhook`, en una sola tanda por nombre:
 
 ```bash
+npx firebase deploy --only functions:createBookingRequest,functions:signContract,functions:redsysNotificationWebhook --project dev
 npx firebase deploy --only functions:createBookingRequest,functions:signContract,functions:redsysNotificationWebhook --project prod
 ```
 
-  ⚠️ **No cambian la FORMA de ninguna respuesta**, así que el orden contra el
-  frontend da igual: lo único que se añade es un mensaje de Telegram y, en el
-  correo de la pre-reserva, dos fechas que ahora son ciertas. La regla de «la
-  function que cambia la forma va después del frontend» no aplica aquí.
+- **Comprobado en lo desplegado y no en el fuente**, que es la regla de esta
+  casa: `velto-store` **40** functions y `rentalcar-veltomobility` **35**, con
+  **cero** de la AEAT, y el secret `TELEGRAM_BOT_TOKEN` montado en **cinco** en
+  los dos —las tres de arriba más `sendReturnReminders` y su vista previa—.
 
-  ⚠️ **Y el secret ya existe en producción con la forma buena**, medido ese día,
-  así que el despliegue no se va a caer por el aviso que da este documento sobre
-  declarar un secret que no existe.
+⚠️ **No cambian la FORMA de ninguna respuesta**, así que el orden contra el
+frontend daba igual: lo único que se añade es un mensaje de Telegram y, en el
+correo de la pre-reserva, dos fechas que ahora son ciertas. La regla de «la
+function que cambia la forma va después del frontend que la lee» no aplicaba.
+
+⚠️ **Y el secret ya existía en producción con la forma buena**, medido ese día,
+así que el despliegue no se cayó por el aviso que da este documento sobre
+declarar un secret que no existe.
+
+⚠️ **Se desplegó DOS veces a propósito**, y conviene saber por qué: la primera
+tanda llevaba el código que una revisión adversarial posterior encontró con un
+fallo de dinero —el aviso de cobro anunciando el acumulado de la fila— y la
+segunda lo corrige. O sea que si se compara el historial con los logs de
+despliegue, las dos vueltas son esperadas y la buena es la segunda.
 
 ⚠️ **A 27 de noviembre de 2026, al cerrar: las functions SÍ, el frontend NO.**
 
