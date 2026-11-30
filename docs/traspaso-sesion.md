@@ -70,8 +70,14 @@
 > solo en eso. Entra con el siguiente despliegue de reglas que haya por otro
 > motivo.
 >
-> `develop` lleva el commit `c5e9e77`; `master` sigue en `0c37f1a` y **el merge
-> es de Dorel**. Lo que falta aparte está en § 5.
+> `develop` lleva el commit `9f1595e`; **`master` está en `fb0a17b`** —el de la
+> entrega a crédito, del 27 de noviembre— y el merge es de Dorel. Son **cuatro**
+> commits de diferencia.
+>
+> ⚠️ **Y aquí ponía `0c37f1a`, que había envejecido**: ése es del 9 de noviembre
+> y `master` avanzó después. La cifra se copió de la vuelta anterior sin volver a
+> medirla, que es el patrón que este fichero avisa dos párrafos más abajo. Se
+> comprueba con `git log --oneline -1 master`, no leyendo esta línea.
 >
 > ⚠️ **Lo primero que el barrido borrará en producción es UN presupuesto, el 23
 > de diciembre de 2026** —el del 23 de septiembre, cumplidos sus 90 días—.
