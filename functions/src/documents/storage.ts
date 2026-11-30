@@ -42,7 +42,24 @@ export interface UploadedPdf {
 export async function uploadPdf(
   path: string,
   bytes: Uint8Array,
-  nombreDescarga?: string
+  nombreDescarga?: string,
+  /**
+   * Hasta cuándo el documento se declara vigente **a sí mismo**, si lo declara.
+   *
+   * ⚠️ **Se guarda en los metadatos del objeto porque es un SNAPSHOT.** El
+   * presupuesto imprime «Válido hasta» con la validez que había el día que se
+   * generó, y eso no se persiste en ninguna parte: no existe el estado `quote`.
+   * Desde que hay un barrido que **borra** esos PDF, el plazo no se puede
+   * decidir con el ajuste de **hoy** — bajar `quoteValidityDays` en Ajustes
+   * borraría papeles que siguen imprimiendo una fecha posterior, que es justo
+   * lo que el suelo del barrido existe para impedir. Con la fecha dentro del
+   * objeto, cada papel lleva su propia promesa, como el precio en
+   * `pricingSnapshot`.
+   *
+   * Es **aditivo**: los objetos anteriores no lo llevan y el barrido cae a
+   * `max(90, el ajuste)`, que es lo que había.
+   */
+  validoHasta?: Date
 ): Promise<UploadedPdf> {
   const storage = storageBucket();
   const bucket = storage.bucket();
@@ -82,7 +99,12 @@ export async function uploadPdf(
        */
       ...(nombreDescarga ? { contentDisposition: disposicionEnLinea(nombreDescarga) } : {}),
       metadata: {
-        firebaseStorageDownloadTokens: downloadToken
+        firebaseStorageDownloadTokens: downloadToken,
+        // ⚠️ En ISO y no un número de días: lo que hay que poder contestar es
+        // «¿sigue vigente?», y eso no depende de cuándo se pregunte.
+        ...(validoHasta && !isNaN(validoHasta.getTime())
+          ? { validoHasta: validoHasta.toISOString() }
+          : {})
       }
     },
     resumable: false

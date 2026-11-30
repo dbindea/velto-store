@@ -200,7 +200,9 @@
       "pdfNotReady": "PDF-ul nu este încă disponibil.",
       "sendFailed": "Emailul nu a putut fi trimis.",
       "signedPdfNotReady": "Contractul semnat nu este încă disponibil.",
-      "supersedeReasonRequired": "Este nevoie de un motiv ca să refaci contractul."
+      "supersedeReasonRequired": "Este nevoie de un motiv ca să refaci contractul.",
+      "archiveFailed": "Contractul anterior nu a putut fi arhivat, așa că nu s-a schimbat nimic. Încearcă din nou.",
+      "emailUnconfirmed": "Trimiterea nu a putut fi confirmată: e-mailul poate să fi plecat. Verifică cu clientul înainte să îl trimiți din nou."
     },
     "fields": {
       "allStatuses": "Toate stările",

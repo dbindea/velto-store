@@ -35,6 +35,12 @@ import { asuntoDeCorreo } from '../entorno';
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
+/**
+ * Cuánto se espera a Resend. Ver la nota del `fetch`: el correo lleva el PDF
+ * adjunto y hay una persona esperando, con 60 segundos de presupuesto.
+ */
+const PLAZO_ENVIO_MS = 25_000;
+
 interface SendRequest {
   contractId: string;
   email?: string;
@@ -173,14 +179,61 @@ export const sendSignedContractEmail = onCall(
     };
 
     logger.info(`Sending signed contract ${snap.id} to ${to}`);
-    const res = await fetch(RESEND_API_URL, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(resendPayload)
-    });
+    /**
+     * ⚠️ **Con plazo, y es el más largo de los cinco envíos de la casa.**
+     * Mandar el correo es lo ÚNICO que hace esta function, lleva el PDF
+     * adjunto en base64 —que tarda de verdad, no es un texto como un aviso de
+     * Telegram— y hay un operador mirando la pantalla. Sin plazo, una petición
+     * colgada se come los 60 segundos de la function y la llamada muere sin
+     * mensaje útil, después de haber gastado ya la lectura de Firestore y la
+     * descarga del PDF de Storage.
+     *
+     * Veinticinco segundos dejan margen a un Resend sano pero lento y aun así
+     * devuelven un error **dentro** del presupuesto, que es lo que permite
+     * contar lo que pasó en vez de morir callado.
+     *
+     * ⚠️ **Abortar NO deshace el envío.** Resend o recibió la petición o no, y
+     * eso no se puede saber desde aquí: lo que se pierde es el **acuse**. Por
+     * eso el error no puede decir «no se pudo enviar» —el operador volvería a
+     * pulsar y el cliente recibiría su contrato dos veces, que es justo lo que
+     * el sobre de «correo enviado» existe para evitar—, sino que no se pudo
+     * confirmar. Las dos escrituras de `emailedAt` van detrás de este `fetch`,
+     * así que en ese caso el sobre dirá «no consta» y dice la verdad: no
+     * consta.
+     */
+    let res: Response;
+    try {
+      res = await fetch(RESEND_API_URL, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(resendPayload),
+        signal: AbortSignal.timeout(PLAZO_ENVIO_MS)
+      });
+    } catch (err) {
+      /**
+       * ⚠️ **Un plazo agotado y un fallo de CONEXIÓN no se cuentan igual**, y
+       * confundirlos es peor que no distinguirlos: el `fetch` rechaza con
+       * `TypeError: fetch failed` ante un fallo de DNS o de red **sin haber
+       * mandado un solo byte**, así que decirle al operador que «el correo puede
+       * haber salido» le hace llamar al cliente a preguntar por un correo que
+       * no existe — y, lo que es peor, no volver a pulsar el botón.
+       *
+       * `AbortSignal.timeout` rechaza con un `DOMException` llamado
+       * `TimeoutError`; cualquier otra cosa es un fallo que ocurrió **antes** de
+       * entregar la petición, y eso sí es «no se pudo enviar».
+       */
+      const porPlazo = (err as { name?: string } | null)?.name === 'TimeoutError';
+      logger.error(
+        porPlazo ? 'Resend no contestó a tiempo' : 'No se pudo llamar a Resend',
+        { contractId: snap.id, err }
+      );
+      throw porPlazo
+        ? new HttpsError('deadline-exceeded', 'contracts.errors.emailUnconfirmed')
+        : new HttpsError('unavailable', 'contracts.errors.sendFailed');
+    }
 
     if (!res.ok) {
       const body = await res.text();

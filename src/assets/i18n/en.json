@@ -200,7 +200,9 @@
       "pdfNotReady": "The PDF is not available yet.",
       "sendFailed": "The email could not be sent.",
       "signedPdfNotReady": "The signed contract is not available yet.",
-      "supersedeReasonRequired": "A reason is required to reissue the contract."
+      "supersedeReasonRequired": "A reason is required to reissue the contract.",
+      "archiveFailed": "The previous contract could not be archived, so nothing was changed. Please try again.",
+      "emailUnconfirmed": "The send could not be confirmed: the email may have gone out. Check with the customer before sending it again."
     },
     "fields": {
       "allStatuses": "All statuses",

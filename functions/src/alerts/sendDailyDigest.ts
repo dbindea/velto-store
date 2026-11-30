@@ -23,7 +23,8 @@ import { CONSULTA_HORAS_POR_DEFECTO } from '../public/contact-core';
 import * as logger from 'firebase-functions/logger';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineSecret } from 'firebase-functions/params';
-import { firestore } from '../admin-guard';
+import { firestore, storageBucket } from '../admin-guard';
+import { quoteValidityDays } from '../settings';
 // ⚠️ El `toDate()` de la web pública, que devuelve null ante una fecha ilegible
 // en vez de la de hoy. Aquí eso es lo correcto: una solicitud con la fecha rota
 // no se borra sola, se queda para que alguien la mire.
@@ -63,6 +64,15 @@ const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 const VELTO_SIGNING_CERT = defineSecret('VELTO_SIGNING_CERT');
 const VELTO_SIGNING_CERT_PASSWORD = defineSecret('VELTO_SIGNING_CERT_PASSWORD');
 const RESEND_API_URL = 'https://api.resend.com/emails';
+
+/**
+ * Cuánto se espera a Resend en el envío programado de las 9:00, donde no espera
+ * nadie. La vista previa pasa el suyo, más corto. Ver `enviarResumen()`.
+ */
+const PLAZO_RESUMEN_MS = 30_000;
+
+/** El de la vista previa: ahí hay un operador mirando la pantalla. */
+const PLAZO_VISTA_PREVIA_MS = 15_000;
 
 /** A cuántos días vista se avisa de una ITV o un mantenimiento. */
 const VENCIMIENTO_DIAS = 30;
@@ -309,11 +319,21 @@ export async function construirResumen(
   };
 }
 
-/** Manda el correo si hay algo que contar. Devuelve qué hizo y por qué. */
+/**
+ * Manda el correo si hay algo que contar. Devuelve qué hizo y por qué.
+ *
+ * ⚠️ **El plazo es PARÁMETRO y no constante, y eso lo obliga el segundo
+ * llamador.** Este mismo cuerpo lo comparten el `onSchedule` de las 9:00
+ * —donde no espera nadie— y la vista previa, que es un `onCall` con un operador
+ * mirando. Con un valor fijo de 30 segundos, la vista previa se quedaría medio
+ * minuto colgada para enseñarle el fallo de un correo que probablemente salió.
+ * Es la misma forma que `avisarPorTelegram()`.
+ */
 export async function enviarResumen(
   apiKey: string | undefined,
   ahora = new Date(),
-  cert?: { p12Base64?: string; passphrase?: string }
+  cert?: { p12Base64?: string; passphrase?: string },
+  plazoMs = PLAZO_RESUMEN_MS
 ): Promise<{ enviado: boolean; motivo?: string; asunto?: string; resumen: Resumen }> {
   const avisos = await construirAvisos(cert?.p12Base64, cert?.passphrase);
   const resumen = await construirResumen(ahora, avisos);
@@ -333,6 +353,16 @@ export async function enviarResumen(
 
   const res = await fetch(RESEND_API_URL, {
     method: 'POST',
+    /**
+     * ⚠️ **Con plazo, y no vale el «nadie espera, da igual».** Es cierto que a
+     * las nueve de la mañana no hay nadie delante, pero la **limpieza de datos
+     * personales vencidos** corre detrás de este bloque y fuera de su `try`:
+     * un `fetch` colgado se come los 60 segundos de la function y ese día no se
+     * borra nada de lo que tocaba borrar —con un plazo publicado en
+     * `/privacidad` diciendo que se borra—. Eso es lo que convierte un correo
+     * lento en un incumplimiento, y es el motivo de que esto tenga plazo.
+     */
+    signal: AbortSignal.timeout(plazoMs),
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       // ⚠️ Resend solo acepta remitentes de un dominio verificado, y el correo
@@ -431,6 +461,27 @@ export const sendDailyDigest = onSchedule(
       if (borradas) logger.info('Consultas de contacto borradas', { borradas });
     } catch (err) {
       logger.error('No se pudieron limpiar las consultas', { err });
+    }
+
+    /*
+     * ⚠️ **El tercer barrido, y el único que toca STORAGE** (M-62). Va al final
+     * y en su propio `try` por lo mismo que los otros dos: lo que borra son
+     * datos personales —el nombre de una persona y su precio, dentro de un PDF
+     * que vivía indefinidamente— y un fallo aquí no puede dejar los otros sin
+     * correr, ni al revés.
+     *
+     * ⚠️ **Y es el más lento de los tres**, porque lista objetos y los borra de
+     * uno en uno. Por eso va detrás del correo y de los dos barridos de
+     * Firestore: si algún día se come el presupuesto de la function, lo que se
+     * queda sin hacer es esto —que se vuelve a intentar mañana sin consecuencia
+     * ninguna— y no el aviso de las nueve ni el borrado de datos personales con
+     * un plazo publicado en `/privacidad`.
+     */
+    try {
+      const borrados = await limpiarPresupuestosCaducados(new Date());
+      if (borrados) logger.info('Presupuestos caducados borrados', { borrados });
+    } catch (err) {
+      logger.error('No se pudieron limpiar los presupuestos', { err });
     }
   }
 );
@@ -640,6 +691,184 @@ export async function limpiarConsultasCaducadas(ahora: Date): Promise<number> {
 }
 
 /**
+ * Cuántos días se guarda el PDF de un presupuesto antes de borrarlo.
+ *
+ * ⚠️ **No es un número a ojo: tiene suelo, techo y un caso que lo fija dentro
+ * del rango.**
+ *
+ * - **SUELO: la validez que el propio papel declara.** El presupuesto imprime
+ *   «Válido hasta» con su fecha, así que borrarlo antes sería retirar una oferta
+ *   que la aplicación sigue haciendo. Es la lección que ya costó un alquiler en
+ *   `solicitudCaducada()`: *la aplicación no puede borrar aquello a lo que ella
+ *   misma sigue comprometida*. Por eso el plazo real es el **mayor** de los dos
+ *   —ver `diasDeGuardaDePresupuesto()`—: `quoteValidityDays` se puede subir
+ *   hasta 365 desde Ajustes.
+ * - **TECHO: más allá de 90 días no queda valor y sí responsabilidad.** El
+ *   precio ha cambiado, el coche puede estar vendido, y lo que queda es el
+ *   nombre de una persona y su precio en un PDF que nadie va a mirar. Las
+ *   solicitudes de la web ya borran nombre y teléfono a las 24-72 horas:
+ *   conservar el mismo dato tres años en un papel contradice ese criterio.
+ * - **EL CLIENTE QUE VUELVE TARDE es el que fija el número.** A 7 días —la
+ *   validez a secas— quien llama a los diez citando su presupuesto se encuentra
+ *   un enlace muerto y el operador no tiene nada que reenviar, porque **el PDF
+ *   es la única constancia que existe**: `generateQuotePdf` no escribe nada en
+ *   Firestore. A 90 cabe la temporada: quien pregunta en junio para agosto sigue
+ *   teniendo su papel.
+ */
+const DIAS_GUARDA_PRESUPUESTO = 90;
+
+/**
+ * El plazo de verdad: el mayor entre los 90 días y lo que el papel promete.
+ *
+ * ⚠️ **Y en la duda, el plazo largo.** Una validez ilegible no puede acortar la
+ * guarda: un PDF de más se borra mañana, uno borrado no vuelve.
+ */
+export function diasDeGuardaDePresupuesto(validezDias: unknown): number {
+  const validez = Number(validezDias);
+  if (!isFinite(validez) || validez <= 0) return DIAS_GUARDA_PRESUPUESTO;
+  return Math.max(DIAS_GUARDA_PRESUPUESTO, Math.ceil(validez));
+}
+
+/**
+ * ¿Se puede borrar ya este PDF de presupuesto?
+ *
+ * ⚠️ **Puro y aparte, como `solicitudCaducada()` y por el mismo motivo**: esto
+ * decide un borrado definitivo, corre una vez al día sin nadie delante y lo que
+ * se lleva es la única constancia de un precio que se le ofreció a una persona.
+ *
+ * ⚠️ **En la duda NO se borra.** Sin fecha de creación legible —el metadato
+ * `timeCreated` del objeto— se conserva.
+ */
+export function presupuestoCaducado(
+  timeCreated: unknown,
+  ahora: Date,
+  dias = DIAS_GUARDA_PRESUPUESTO,
+  /**
+   * La fecha que ese papel imprime como «Válido hasta», si la lleva guardada en
+   * sus metadatos (`uploadPdf`, desde el 30 de noviembre de 2026).
+   *
+   * ⚠️ **Mientras siga vigente NO se borra, pase el plazo que pase**, y es la
+   * mitad que faltaba del suelo: el plazo general se calcula con el ajuste de
+   * **hoy**, pero el papel promete con la validez que había el día que se
+   * generó. Subir la validez a 180 en temporada, mandar un presupuesto y
+   * devolverla a 15 después hacía que ese papel se borrase a los 90 días con su
+   * «Válido hasta» tres meses en el futuro — justo lo que el suelo existe para
+   * impedir. Aditivo: lo que no lo lleve se rige por el plazo general.
+   */
+  validoHasta?: unknown
+): boolean {
+  const creado = typeof timeCreated === 'string' ? new Date(timeCreated) : null;
+  if (!creado || isNaN(creado.getTime())) return false;
+  if (!isFinite(dias) || dias <= 0) return false;
+  if (ahora.getTime() - creado.getTime() < dias * 24 * 60 * 60 * 1000) return false;
+
+  const vigenteHasta = typeof validoHasta === 'string' ? new Date(validoHasta) : null;
+  if (vigenteHasta && !isNaN(vigenteHasta.getTime()) && vigenteHasta.getTime() > ahora.getTime()) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Borra los PDF de presupuesto que ya cumplieron su plazo (M-62).
+ *
+ * ⚠️ **`quotes/` es el ÚNICO prefijo de Storage que se puede borrar por
+ * fecha**, y conviene saber por qué, porque el vecindario es delicado: en el
+ * mismo bucket viven `contracts/` —cuyo `delete` deniegan las reglas incluso al
+ * administrador— y las **fotografías** de los partes de inspección, que son la
+ * prueba que sostiene un cargo por daños. Un presupuesto, en cambio, no
+ * persiste nada por diseño: no hay documento de Firestore que lo nombre, su
+ * enlace `/d/q…` es el único secreto y el papel se autodeclara caducado.
+ *
+ * ⚠️ **Por eso el prefijo va con la BARRA.** `quotes` a secas casaría también
+ * con un hipotético `quotes-archivo/`, y aquí un prefijo de más no es un
+ * fichero de más: es un fichero borrado.
+ *
+ * ⚠️ **Y se borra POR GENERACIÓN, que es lo que lo hace de verdad.** Los dos
+ * buckets tienen el **versionado encendido** —medido el 30 de noviembre de
+ * 2026— y en un bucket con versiones, borrar el objeto vivo **no borra nada**:
+ * lo pasa a versión no actual, y como no hay ninguna regla de ciclo de vida,
+ * esa copia se quedaría ahí para siempre. O sea que el barrido habría hecho
+ * desaparecer el enlace del cliente y **no** el dato, que es la mitad que M-62
+ * pide. Pidiendo `versions: true` cada generación se borra con su número y se
+ * va de verdad; el borrado reversible del bucket la conserva 30 días más, que
+ * es la red de siempre y es igual para todo lo demás.
+ *
+ * ⚠️ **Se eligió una function y no una regla de ciclo de vida del bucket**, que
+ * sería gratis y la ejecutaría Google, por un motivo que no es de gusto: una
+ * regla de bucket **no puede leer `quoteValidityDays`**. Solo sabe de edad en
+ * días, así que tendría el plazo grabado fuera del repositorio mientras Ajustes
+ * puede subir la validez a 365 desde una pantalla, y el suelo dejaría de
+ * cumplirse sin que nada avisara. Y hay un segundo motivo: una regla que borra
+ * no tiene test, ni tipo, ni despliegue que proteste, no deja rastro en ningún
+ * log del proyecto y vive fuera de cualquier revisión — con `contracts/` en el
+ * mismo bucket, un `matchesPrefix` mal escrito se descubriría cuando un cliente
+ * escanease el QR de su contrato.
+ *
+ * ⚠️ **No estrena ningún trabajo de Cloud Scheduler**: cuelga del resumen de
+ * las 9:00, como los otros dos barridos y por la misma razón de coste.
+ */
+export async function limpiarPresupuestosCaducados(
+  ahora: Date,
+  opciones: { ensayo?: boolean } = {}
+): Promise<number> {
+  const dias = diasDeGuardaDePresupuesto(await quoteValidityDays());
+  const [ficheros] = await storageBucket()
+    .bucket()
+    .getFiles({ prefix: 'quotes/', versions: true });
+
+  let borrados = 0;
+  for (const fichero of ficheros) {
+    const propios = fichero.metadata?.metadata as Record<string, unknown> | undefined;
+    if (!presupuestoCaducado(fichero.metadata?.timeCreated, ahora, dias, propios?.validoHasta)) {
+      continue;
+    }
+    /*
+     * ⚠️ **El ensayo existe para poder EJECUTAR esto antes de que borre algo**,
+     * y no es un lujo: el presupuesto más viejo de producción tiene 68 días, así
+     * que con 90 de guarda este barrido no se lleva nada hasta finales de
+     * diciembre. Escrito hoy y estrenado dentro de un mes, sería justo el patrón
+     * de fallo que más se repite en este proyecto —código que nadie recorrió— y
+     * el día que por fin corra, lo que haga es borrar ficheros.
+     *
+     * Con `ensayo` cuenta y no toca nada, así que la vista previa puede
+     * contestar «cuántos se llevaría hoy» y, con su parámetro `fecha`, «cuántos
+     * se llevaría el 1 de marzo». Es la misma idea que hizo visible que el
+     * resumen llevaba dos meses saliendo sin entregas.
+     */
+    if (opciones.ensayo) {
+      borrados++;
+      continue;
+    }
+    /*
+     * Uno a uno: Storage no tiene borrado por lotes, y son pocos por definición
+     * —medidos el 30 de noviembre de 2026: 7 objetos en producción y 39 en
+     * desarrollo—.
+     *
+     * ⚠️ **Y cada uno con su `try`, que es la regla de `deleteFolder()`: «un
+     * fichero que se resista no aborta el borrado, solo se registra».** Sin
+     * esto, un solo fallo que no sea un 404 —`ignoreNotFound` solo tapa ése—
+     * saldría del bucle y dejaría sin borrar **todo lo que viniera detrás**; y
+     * como el listado llega en orden de nombre, mañana volvería a tropezar con
+     * el mismo fichero en el mismo sitio y los de después no se borrarían
+     * nunca. Un objeto que se resiste es un dato personal que se queda, y
+     * dejaría de haber forma de enterarse.
+     */
+    try {
+      await fichero.delete({ ignoreNotFound: true });
+      borrados++;
+    } catch (err) {
+      logger.warn('No se pudo borrar un presupuesto caducado', {
+        objeto: fichero.name,
+        generacion: fichero.generation,
+        err
+      });
+    }
+  }
+  return borrados;
+}
+
+/**
  * Ver el resumen ahora, sin esperar a las ocho.
  *
  * ⚠️ **Con `enviar: true` manda el correo de verdad.** Sirve para comprobar lo
@@ -680,9 +909,22 @@ export const previewDailyDigest = onCall(
       const avisos = await construirAvisos(cert.p12Base64, cert.passphrase);
       const resumen = await construirResumen(ahora, avisos);
       const company = companyConfig();
+      /*
+       * ⚠️ **Cuántos presupuestos se llevaría el barrido, SIN llevárselos.** De
+       * los tres barridos que cuelgan de las nueve es el único que toca ficheros
+       * y el único que no se puede comprobar después mirando una colección: un
+       * PDF borrado no deja documento. Con `fecha` se puede además preguntar por
+       * un día futuro, que es lo que permite ejecutarlo de verdad hoy — con 90
+       * días de guarda y el presupuesto más viejo a 68, lo que contesta ahora
+       * mismo es cero.
+       *
+       * Los otros dos no se informan a propósito: lo que harían se ve en
+       * `bookingRequests` y en `contactRequests` sin tener que preguntar.
+       */
       return {
         enviado: false,
         motivo: mereceEnvio(resumen) ? 'solo vista previa' : 'sin novedades',
+        presupuestosQueSeBorrarian: await limpiarPresupuestosCaducados(ahora, { ensayo: true }),
         /*
          * ⚠️ **Por `asuntoDeCorreo()`, igual que el envío de verdad.** Sin él,
          * la vista previa enseñaba el asunto SIN el «(DEV)» que el correo sí
@@ -695,6 +937,8 @@ export const previewDailyDigest = onCall(
         resumen
       };
     }
-    return enviarResumen(RESEND_API_KEY.value(), ahora, cert);
+    // Plazo más corto que el de las 9:00: aquí hay alguien esperando. Ver
+    // `enviarResumen()`.
+    return enviarResumen(RESEND_API_KEY.value(), ahora, cert, PLAZO_VISTA_PREVIA_MS);
   }
 );

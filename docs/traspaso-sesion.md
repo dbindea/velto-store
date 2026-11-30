@@ -4,8 +4,15 @@
 > visto nada de lo anterior**: dice dónde estamos, qué NO tocar, y cómo entra el
 > trabajo a partir de ahora.
 >
-> **Orden de lectura:** **§ 2 octovicies**, que es lo último que pasó (30 de
-> noviembre: tres preguntas de Dorel sobre qué le avisa por Telegram, y la
+> **Orden de lectura:** **§ 2 novemvicies**, que es lo último que pasó (30 de
+> noviembre por la tarde: Dorel pidió la lista de lo que queda y decidió sobre
+> ella — se hicieron **M-65** (el contrato sustituido pisaba **tres** ficheros, no
+> uno, y la copia tenía que ir doscientas líneas antes de donde parecía), los
+> **cinco plazos de Resend**, **M-62** (los presupuestos se borran a los 90 días,
+> y hubo que borrar **por generación** porque el versionado está encendido) y el
+> cierre medido de **N-39**; y se descartaron el correo del webhook de cobro, el
+> aviso de una devolución y VeriFactu); después **§ 2 octovicies** (30 de
+> noviembre por la mañana: tres preguntas de Dorel sobre qué le avisa por Telegram, y la
 > respuesta medida — de una pre-reserva solo correo, de una **firma nada en
 > absoluto**, y del cobro sí pero solo si el banco aprueba. Se construyeron los
 > tres que faltaban más uno que nadie había pedido: un **cobro aprobado que no
@@ -3338,6 +3345,93 @@ del dato se lee en `widenToFullDays()` y no en la documentación.
   pruebas en vivo, porque las dos funciones implicadas son **correctas** y lo
   equivocado era la llamada — y el comentario de la línea afirmaba justo lo
   contrario de lo que hacía.
+
+## 2 novemvicies. El 30 de noviembre, segunda parte — Dorel decide sobre la lista
+
+Pidió «una lista de las cosas a realizar para ver qué hacemos a continuación» y
+decidió sobre ella en el mensaje siguiente. Hacer cuatro cosas, descartar tres, y
+una de las cuatro con una condición que había que **medir** antes de contestarla.
+El detalle de cada una está en [mejoras-pendientes.md](mejoras-pendientes.md),
+«Estado a 30 de noviembre de 2026 (tarde)»; aquí va lo que hay que saber para
+retomarlo.
+
+### Lo que se hizo
+
+**M-65 · los tres ficheros del contrato sustituido.** Archivar copiaba el
+documento de Firestore y dejaba los ficheros donde estaban, así que el contrato
+nuevo pisaba los del anterior y la huella archivada dejaba de cuadrar con lo
+descargable. Dos cosas que la entrada de la lista no decía:
+
+- **Son TRES objetos**: el PDF firmado, el PDF **sin firmar** —que lo pisa la
+  propia llamada de sustitución— y la **firma manuscrita** del cliente.
+- **La copia va antes de componer el PDF**, doscientas líneas por encima del
+  bloque de archivado. Un arreglo escrito «donde toca» habría copiado el fichero
+  nuevo, y el resultado tiene exactamente la misma pinta que el bueno.
+
+Recorrido con **dos sustituciones reales en desarrollo**: los tres ficheros bajo
+`v1/` con los bytes idénticos siete segundos antes de que el nuevo pisara la ruta
+fija, y el SHA-256 del PDF archivado descargado coincidiendo con su
+`signedPdfSha256`. Eso último es la propiedad entera de M-65.
+
+**Los cinco `fetch` a Resend, con plazo.** Lo que costaba no era el correo: un
+envío colgado se come los 60 segundos de la function y **lo que va detrás no se
+ejecuta**. Cada uno con el suyo según qué queda si se corta, y el del resumen
+como **parámetro** porque lo comparten la programada y la vista previa.
+
+**M-62 · los presupuestos se borran a los 90 días.** Con el suelo de lo que el
+papel promete, desde un barrido colgado del resumen de las 9:00, borrando **por
+generación** —el versionado está encendido y sin eso no borraría nada— y con un
+modo de **ensayo** para poder ejecutarlo hoy, que es lo que evitó dejar código
+escrito y nunca recorrido hasta finales de diciembre.
+
+**N-39, cerrado con una medición.** Su condición era «si para los futuros enlaces
+no hay riesgo de apertura de enlaces, lo dejamos como está». Se cumple: seis
+functions públicas en todo el repositorio y **una sola** devuelve una URL privada,
+la del contrato de quien va a firmarlo. Lo que sí se arregló es que la entregaba
+**sin mirar el estado del enlace** —cancelar un enlace no retiraba lo que daba—.
+
+### Lo que NO se hace, y por decisión suya
+
+- **N-44**, el correo del webhook de cobro: «dejamos solo Telegram, sin correo».
+- **El aviso de una devolución** a tarjeta: «no es necesario que avise».
+- **VeriFactu**: «no hacemos VeriFactu». ⚠️ Queda el dato, que no es opinable: la
+  fecha del BOE sigue siendo el **1 de enero de 2027** para sociedades y el
+  aplazamiento a 2028 está anunciado y **sin publicar**. La cola de
+  `verifactuSubmissions` crece desde el 17 de septiembre sin mirar la bandera.
+
+⚠️ **Y lo que no se pidió y entró igual, porque el barrido lo exigía:** el 404 de
+`documentLink` eran tres palabras en Times New Roman dentro de WhatsApp, iguales
+para «tu documento se retiró» y «te has equivocado al teclear». Borrando
+presupuestos, ése pasa a ser el final normal de **todos** sus enlaces.
+
+### Y la revisión del diff encontró NUEVE, con todo en verde
+
+Es el argumento de tenerla: el cambio pasaba el typecheck, los 919 tests y cinco
+comprobaciones en vivo contra desarrollo. Los dos importantes eran mensajes que
+le mienten a quien los lee —un fallo de conexión contado como «el correo puede
+haber salido», y la página de «caducado» hablando de **presupuestos** servida
+para los cuatro tipos de documento—, y los otros cinco arreglados son de la misma
+familia: un borrado que aborta el barrido entero, el suelo del plazo calculado con
+el ajuste de hoy en vez de con lo que el papel promete, tres campos de
+`contractInfo` que sobrevivían a una sustitución, el error del flujo entregado
+**como si fuera el PDF**, y un comentario que afirmaba ser «el único sitio»
+teniendo cuatro copias. El detalle está en
+[mejoras-pendientes.md](mejoras-pendientes.md).
+
+⚠️ **Y queda uno abierto a propósito, porque es una decisión y no un arreglo:**
+un **correo de contacto que falle destruye el mensaje** —la web dice «enviado»,
+nada lo marca, no hay segundo canal y el barrido lo borra a las 24 h—. Es
+preexistente; lo que hay que decidir es qué se escribe cuando el aviso falla.
+
+### Tres cosas medidas que conviene no volver a deducir
+
+1. **Los dos buckets tienen versionado y NINGUNA regla de ciclo de vida.** Borrar
+   un objeto vivo no borra nada: lo pasa a versión no actual.
+2. **Producción tiene 7 presupuestos en `quotes/`** (el más viejo del 23 de
+   septiembre) y desarrollo 39. La lista decía «tres carpetas».
+3. **`gcloud` necesita `--account=veltorent@gmail.com`**: la cuenta activa en esta
+   máquina es otra, y sin la bandera contesta «does not have permission», que se
+   lee como un problema de permisos del bucket y no de quién pregunta.
 
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
 

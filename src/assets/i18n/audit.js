@@ -351,6 +351,16 @@ const DESDE_LAS_FUNCTIONS = [
   // functions/src/contracts/generateContractPdf.ts
   'contracts.errors.alreadySigned',
   'contracts.errors.supersedeReasonRequired',
+  // Al sustituir un contrato firmado hay que COPIAR sus tres ficheros antes de
+  // pisarlos (M-65). Si la copia falla se aborta sin escribir nada, y el
+  // mensaje tiene que decir justo eso —«no se ha cambiado nada»—: sin él, el
+  // operador se queda sin saber si el contrato firmado sigue entero.
+  'contracts.errors.archiveFailed',
+  // functions/src/contracts/sendSignedContractEmail.ts — Resend sin contestar
+  // dentro del plazo. ⚠️ No puede decir «no se pudo enviar»: abortar no deshace
+  // el envío, así que el correo puede haber salido. Diciendo que falló, el
+  // operador vuelve a pulsar y el cliente recibe su contrato dos veces.
+  'contracts.errors.emailUnconfirmed',
   // Sin DNI no hay contrato: el PDF imprime la línea del documento **solo si
   // existe**, así que un cliente sin él producía un contrato que identificaba
   // al arrendatario solo por su nombre, en silencio. Se comprueba en la

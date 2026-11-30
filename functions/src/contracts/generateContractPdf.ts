@@ -37,6 +37,7 @@ import * as admin from 'firebase-admin';
  * tests y despliega bien.
  */
 import { CONTRACT_CLAUSES } from './clauses';
+import { archivedContractPaths, firebaseDownloadUrl } from './archive-paths';
 import { firestore, storageBucket } from '../admin-guard';
 import { companyConfig } from '../company-config';
 import { disposicionEnLinea, nombreDePdf } from '../documents/nombre-descarga';
@@ -144,6 +145,109 @@ export const generateContractPdf = onCall(
         'invalid-argument',
         'contracts.errors.supersedeReasonRequired'
       );
+    }
+
+    /**
+     * 1 ter. ⚠️ **Los FICHEROS del contrato que se sustituye se copian AQUÍ, no
+     * en el bloque de archivado de abajo** (M-65). El archivado conservaba los
+     * datos y no los ficheros: las rutas de Storage son fijas por reserva, así
+     * que el contrato nuevo acababa pisando los tres objetos del anterior y la
+     * `signedPdfSha256` archivada dejaba de cuadrar con lo que hubiera en esa
+     * ruta — la huella que existe para poder afirmar que el PDF no se ha tocado.
+     *
+     * ⚠️ **Y tiene que ir antes de la línea del `file.save()`, no junto al
+     * resto del archivado.** El PDF sin firmar se sube doscientas líneas más
+     * abajo **sobre la misma ruta**, así que un arreglo escrito en el bloque
+     * «9 bis» copiaría un objeto que ya es el nuevo. De los tres, éste es el
+     * único que pisa la PROPIA llamada de sustitución; los otros dos los pisa
+     * la firma siguiente.
+     *
+     * ⚠️ **Un fallo aquí ABORTA la sustitución**, al revés que en el borrado de
+     * carpetas —donde «un fichero que se resista no aborta»—. Allí el objetivo
+     * era quitar y quedarse corto es un huérfano; aquí el objetivo es
+     * **conservar**, y seguir adelante pisaría el contrato firmado sin haberlo
+     * copiado. En este punto no se ha escrito nada: el contrato sigue entero y
+     * se puede reintentar.
+     *
+     * ⚠️ **Excepción: un objeto que NO ESTÁ se registra y se salta.** No hay
+     * nada que perder, y abortar dejaría un contrato antiguo —uno generado
+     * antes de que existiera `signature.png`, por ejemplo— imposible de
+     * sustituir para siempre.
+     */
+    let supersededId: string | undefined;
+    const archivado: Partial<
+      Record<'pdf' | 'signedPdf' | 'signature', { path: string; url: string }>
+    > = {};
+    if (previoFirmado) {
+      const anterior = previo.data() as any;
+      let n = 1;
+      // No hay carrera que valga aquí: sustituir un contrato es una acción de
+      // mostrador, no concurrente. Lo que se evita es el despiste de dos
+      // sustituciones seguidas.
+      while ((await db.collection('contracts').doc(`${reservationId}-v${n}`).get()).exists) {
+        n += 1;
+      }
+      supersededId = `${reservationId}-v${n}`;
+      const destinos = archivedContractPaths(reservationId, n);
+      const bucket = storage.bucket();
+      const copias: [keyof typeof archivado, unknown, string][] = [
+        ['pdf', anterior.pdfPath, destinos.original],
+        ['signedPdf', anterior.signedPdfPath, destinos.signed],
+        ['signature', anterior.signaturePath, destinos.signature]
+      ];
+      for (const [campo, origenPath, destinoPath] of copias) {
+        const ruta = typeof origenPath === 'string' ? origenPath.trim() : '';
+        if (!ruta) continue;
+        const origen = bucket.file(ruta);
+        const [existe] = await origen.exists();
+        if (!existe) {
+          logger.warn('Archivado del contrato: el objeto ya no estaba', {
+            ruta,
+            supersededId
+          });
+          continue;
+        }
+        try {
+          /*
+           * `copy()` es un rewrite de servidor a servidor: los bytes del
+           * destino son los mismos, que es lo que mantiene válida la huella
+           * archivada. Un `download()` + `save()` haría lo mismo pasando el
+           * PDF por aquí, y cualquier diferencia de un byte invalidaría la
+           * `signedPdfSha256`.
+           *
+           * Sin opciones a propósito: así el destino hereda el `contentType` y
+           * el `contentDisposition` del origen —el nombre con matrícula y
+           * cliente que impide que el PDF baje como una carpeta—.
+           */
+          await origen.copy(bucket.file(destinoPath));
+          /*
+           * ⚠️ **El token hay que ESCRIBIRLO; no se puede dar por hecho que
+           * viaja con la copia.** Sin `firebaseStorageDownloadTokens` en los
+           * metadatos, el SDK del frontend no puede componer ninguna URL y la
+           * ficha del archivado se queda sin su botón. Token nuevo y no el del
+           * origen: ese objeto está a punto de reescribirse con otro, y así
+           * cada fichero tiene su propio secreto.
+           *
+           * `setMetadata` parchea, así que el `contentDisposition` heredado se
+           * conserva.
+           */
+          const token = require('crypto').randomUUID();
+          await bucket.file(destinoPath).setMetadata({
+            metadata: { firebaseStorageDownloadTokens: token }
+          });
+          archivado[campo] = {
+            path: destinoPath,
+            url: firebaseDownloadUrl(bucket.name, destinoPath, token)
+          };
+        } catch (err) {
+          logger.error('No se pudo archivar un fichero del contrato', {
+            ruta,
+            destinoPath,
+            err
+          });
+          throw new HttpsError('internal', 'contracts.errors.archiveFailed');
+        }
+      }
     }
 
     // 2. Load client snapshot (prefer reservation snapshot to avoid extra read)
@@ -421,7 +525,7 @@ export const generateContractPdf = onCall(
       },
       resumable: false
     });
-    const pdfUrl = `https://firebasestorage.googleapis.com/v0/b/${storage.bucket().name}/o/${encodeURIComponent(pdfPath)}?alt=media&token=${downloadToken}`;
+    const pdfUrl = firebaseDownloadUrl(storage.bucket().name, pdfPath, downloadToken);
 
     // 9. Upsert the contract document
     const now = admin.firestore.FieldValue.serverTimestamp();
@@ -480,20 +584,28 @@ export const generateContractPdf = onCall(
     //
     // ⚠️ **El id lleva un sufijo `-v{n}` y se comprueba que está libre.** Con un
     // id fijo, sustituir dos veces machacaría el primer archivo — que es
-    // exactamente el fallo que este bloque existe para no cometer.
-    let supersededId: string | undefined;
-    if (previoFirmado) {
+    // exactamente el fallo que este bloque existe para no cometer. El id y las
+    // copias de los ficheros se resolvieron en «1 ter», antes de subir nada.
+    if (previoFirmado && supersededId) {
       const anterior = previo.data() as any;
-      let n = 1;
-      // No hay carrera que valga aquí: sustituir un contrato es una acción de
-      // mostrador, no concurrente. Lo que se evita es el despiste de dos
-      // sustituciones seguidas.
-      while ((await db.collection('contracts').doc(`${reservationId}-v${n}`).get()).exists) {
-        n += 1;
-      }
-      supersededId = `${reservationId}-v${n}`;
       await db.collection('contracts').doc(supersededId).set({
         ...anterior,
+        /*
+         * ⚠️ **Apuntando a las COPIAS, no a las rutas fijas que acaban de
+         * pisarse** (M-65). El `...anterior` trae `pdfPath`, `signedPdfPath` y
+         * `signaturePath` con las rutas por reserva, y esas tres ya son —o van
+         * a ser— del contrato nuevo. Lo que no se haya podido copiar se queda
+         * con lo que traía: es lo único honesto cuando el objeto ya no estaba.
+         */
+        ...(archivado.pdf
+          ? { pdfPath: archivado.pdf.path, pdfUrl: archivado.pdf.url }
+          : {}),
+        ...(archivado.signedPdf
+          ? { signedPdfPath: archivado.signedPdf.path, signedPdfUrl: archivado.signedPdf.url }
+          : {}),
+        ...(archivado.signature
+          ? { signaturePath: archivado.signature.path, signatureUrl: archivado.signature.url }
+          : {}),
         status: 'superseded',
         supersededAt: now,
         supersededBy: request.auth!.uid || null,
@@ -535,7 +647,39 @@ export const generateContractPdf = onCall(
         contractInfo: {
           contractId: reservationId,
           contractNumber,
-          pdfUrl
+          pdfUrl,
+          /*
+           * ⚠️ **Al sustituir hay que borrar de la RESERVA lo que el contrato
+           * borra de sí mismo, y era el cuarto sitio que se olvidaba.** Arriba
+           * se limpian los once campos de la firma del contrato, pero la
+           * reserva guarda su propia copia de cuatro de ellos —los escriben
+           * `sendSignedContractEmail` y `signContract`— y `set(merge: true)`
+           * **funde** los mapas anidados: lo que no se nombre sobrevive.
+           *
+           * El que se nota es `emailedAt`: el sobre de «correo enviado»
+           * —`emailSentOf()` lee los dos campos— seguiría diciendo que el
+           * contrato ya se le mandó al cliente teniendo delante uno nuevo y sin
+           * firmar. El sobre existe para no mandar dos veces lo mismo; así
+           * mentiría al revés.
+           *
+           * ⚠️ **Y los otros tres van en la misma lista aunque hoy no los lea
+           * nadie.** `signedAt` afirmaría la fecha de una firma anulada y
+           * `signedPdfUrl` apuntaría al PDF **sustituido** con su token vivo
+           * —ese objeto sigue ahí, porque el archivado copia y no mueve—. No se
+           * dejan por «no tienen lector»: el primero que pinte un «firmado el
+           * …» en la tarjeta de la reserva, igual que se añadió el sobre,
+           * heredaría la mentira, y entonces habría que acordarse de esto. El
+           * mapa se cierra entero o el mecanismo se queda intacto para el
+           * siguiente campo.
+           */
+          ...(previoFirmado
+            ? {
+                emailedAt: admin.firestore.FieldValue.delete(),
+                signedAt: admin.firestore.FieldValue.delete(),
+                signedPdfUrl: admin.firestore.FieldValue.delete(),
+                signingUrl: admin.firestore.FieldValue.delete()
+              }
+            : {})
         },
         updatedAt: now
       },

@@ -200,7 +200,9 @@
       "pdfNotReady": "El PDF todavía no está disponible.",
       "sendFailed": "No se pudo enviar el email.",
       "signedPdfNotReady": "El contrato firmado todavía no está disponible.",
-      "supersedeReasonRequired": "Hace falta un motivo para rehacer el contrato."
+      "supersedeReasonRequired": "Hace falta un motivo para rehacer el contrato.",
+      "archiveFailed": "No se pudo archivar el contrato anterior, así que no se ha cambiado nada. Vuelve a intentarlo.",
+      "emailUnconfirmed": "No se pudo confirmar el envío: el correo puede haber salido. Comprueba con el cliente antes de volver a enviarlo."
     },
     "fields": {
       "allStatuses": "Todos los estados",

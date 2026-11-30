@@ -45,17 +45,16 @@ import { nombreDePdf, palabraDocumento } from './nombre-descarga';
 import { uploadPdf } from './storage';
 import { documentLinkUrl, shortIdFor } from './documentLink';
 import { companyConfig } from '../company-config';
-import { operationSettings } from '../settings';
+import { quoteValidityDays } from '../settings';
 import type { ContractLocale } from '../contracts/contract-types';
 
-/**
- * Cuántos días se ofrece el presupuesto. Compromiso comercial, no técnico: nada
- * respeta ese precio automáticamente, porque el presupuesto no se persiste.
- *
- * Sale de **Ajustes**; el `.env` sigue valiendo como respaldo para un entorno
- * que quiera fijarlo sin tocar la base de datos.
+/*
+ * Cuántos días se ofrece el presupuesto es un compromiso comercial, no técnico:
+ * nada respeta ese precio automáticamente, porque el presupuesto no se
+ * persiste. Sale de **Ajustes**, con el `.env` como respaldo, y la resolución
+ * vive en `settings.ts` —`quoteValidityDays()`— porque la comparte el barrido
+ * que borra estos PDF.
  */
-const QUOTE_VALIDITY_FALLBACK = Number(process.env.VELTO_QUOTE_VALIDITY_DAYS || 0);
 
 const LOCALES: ContractLocale[] = ['es', 'en', 'ro'];
 
@@ -151,11 +150,13 @@ export const generateQuotePdf = onCall(
         : ((process.env.VELTO_DEFAULT_CONTRACT_LOCALE as ContractLocale) || 'es');
 
     const generatedAt = new Date();
-    // El `.env` gana si está puesto; si no, manda lo que diga Ajustes.
-    const validityDays =
-      QUOTE_VALIDITY_FALLBACK > 0
-        ? QUOTE_VALIDITY_FALLBACK
-        : (await operationSettings()).quoteValidityDays;
+    /*
+     * El `.env` gana si está puesto; si no, manda lo que diga Ajustes. La
+     * resolución vive en `settings.ts` desde el 30 de noviembre de 2026, porque
+     * la pregunta la hace también el barrido que borra estos PDF y las dos
+     * respuestas tienen que ser la misma.
+     */
+    const validityDays = await quoteValidityDays();
     const validUntil = new Date(generatedAt.getTime() + validityDays * 24 * 60 * 60 * 1000);
 
     logger.info(
@@ -204,7 +205,15 @@ export const generateQuotePdf = onCall(
         palabraDocumento('quote', locale),
         data.vehicle.plateNumber,
         data.client?.fullName
-      )
+      ),
+      /*
+       * ⚠️ **La misma fecha que el PDF imprime como «Válido hasta», guardada en
+       * el objeto.** Es lo que impide que el barrido de presupuestos se lleve un
+       * papel que todavía se declara vigente: sin ella, el plazo se decidiría
+       * con el ajuste de hoy y bajar la validez en Ajustes borraría lo que ya
+       * está prometido. Ver `uploadPdf` y `presupuestoCaducado()`.
+       */
+      validUntil
     );
 
     return {

@@ -14,6 +14,8 @@ import {
   ESTADOS_BORRABLES,
   HORAS_SIN_CONTESTAR,
   consultaCaducada,
+  diasDeGuardaDePresupuesto,
+  presupuestoCaducado,
   solicitudCaducada
 } from './sendDailyDigest';
 
@@ -602,5 +604,121 @@ describe('«haz como si hoy fuera este día»', () => {
     expect(diaDeReferencia('2026-13-01')).toBeNull();
     // Y el 29 de febrero de un año bisiesto sí vale.
     expect(diaDeReferencia('2028-02-29')).not.toBeNull();
+  });
+});
+
+/**
+ * M-62 · El barrido de los presupuestos.
+ *
+ * ⚠️ **Lo que se prueba aquí decide un borrado definitivo**, y lo que borra es
+ * la única constancia que existe de un precio que se le ofreció a una persona:
+ * `generateQuotePdf` no escribe nada en Firestore. Mismo motivo por el que
+ * `solicitudCaducada()` está probada de arriba a abajo.
+ */
+describe('diasDeGuardaDePresupuesto — el papel manda si promete más', () => {
+  it('con la validez por defecto, los 90 días', () => {
+    expect(diasDeGuardaDePresupuesto(7)).toBe(90);
+  });
+
+  /**
+   * ⚠️ **El caso que justifica que esto sea una función y no una constante.**
+   * `quoteValidityDays` se puede subir hasta 365 desde Ajustes, y el PDF imprime
+   * «Válido hasta» con esa fecha dentro: con el plazo fijo en 90, un presupuesto
+   * con 120 días de validez se borraría **vigente**, y quien lo descubriría es
+   * el cliente abriendo su enlace dentro del plazo que se le prometió. Es la
+   * misma lección que `solicitudCaducada()` con el precio garantizado.
+   */
+  it('una validez MAYOR que el plazo gana: no se borra lo que sigue prometido', () => {
+    expect(diasDeGuardaDePresupuesto(120)).toBe(120);
+    expect(diasDeGuardaDePresupuesto(365)).toBe(365);
+  });
+
+  it('en la duda, el plazo largo', () => {
+    // Una validez ilegible no puede ACORTAR la guarda: un PDF de más se borra
+    // mañana, uno borrado no vuelve.
+    for (const malo of [undefined, null, '', 'siete', NaN, 0, -5]) {
+      expect(diasDeGuardaDePresupuesto(malo), String(malo)).toBe(90);
+    }
+  });
+
+  it('redondea hacia arriba una validez fraccionaria', () => {
+    expect(diasDeGuardaDePresupuesto(90.2)).toBe(91);
+  });
+});
+
+describe('presupuestoCaducado — la fecha la pone el metadato del objeto', () => {
+  const ahora = new Date('2026-11-30T09:00:00Z');
+
+  it('a los 90 días justos ya se puede borrar', () => {
+    // 90 días exactos antes del 30 de noviembre a las 09:00.
+    expect(presupuestoCaducado('2026-09-01T09:00:00.000Z', ahora)).toBe(true);
+  });
+
+  it('un minuto antes de cumplirlos, NO', () => {
+    expect(presupuestoCaducado('2026-09-01T09:01:00.000Z', ahora)).toBe(false);
+  });
+
+  it('lo de anteayer no se toca', () => {
+    expect(presupuestoCaducado('2026-11-28T09:00:00.000Z', ahora)).toBe(false);
+  });
+
+  /**
+   * ⚠️ **En la duda NO se borra.** Sin `timeCreated` legible no hay desde dónde
+   * contar, y lo que está en juego es un borrado definitivo. Es la misma regla
+   * que `solicitudCaducada()`, y la contraria a la de `toDate()` del frontend
+   * —que ante un valor ilegible cae a hoy— precisamente porque aquí caer a hoy
+   * borraría.
+   */
+  it('sin fecha legible se CONSERVA', () => {
+    for (const malo of [undefined, null, '', 'ayer', 123, {}, new Date()]) {
+      expect(presupuestoCaducado(malo, ahora), String(malo)).toBe(false);
+    }
+  });
+
+  it('respeta el plazo que se le pase, que es el que sale de Ajustes', () => {
+    const hace100 = '2026-08-22T09:00:00.000Z';
+    expect(presupuestoCaducado(hace100, ahora, 90)).toBe(true);
+    expect(presupuestoCaducado(hace100, ahora, 120)).toBe(false);
+  });
+
+  it('un plazo ilegible no borra nada', () => {
+    expect(presupuestoCaducado('2020-01-01T00:00:00.000Z', ahora, NaN)).toBe(false);
+    expect(presupuestoCaducado('2020-01-01T00:00:00.000Z', ahora, 0)).toBe(false);
+  });
+});
+
+/**
+ * ⚠️ **Y el papel manda sobre el plazo, no al revés.** Lo encontró la revisión
+ * del 30 de noviembre de 2026: el plazo general se calcula con el ajuste de HOY
+ * y el papel promete con la validez que había el día que se generó, así que
+ * bajar `quoteValidityDays` después de haber mandado presupuestos con una
+ * validez larga los borraba estando vigentes — el único agujero en lo único que
+ * el suelo existe para impedir. Desde entonces el «Válido hasta» viaja en los
+ * metadatos del objeto.
+ */
+describe('presupuestoCaducado — un papel que sigue vigente no se borra', () => {
+  const ahora = new Date('2026-11-30T09:00:00Z');
+  const hace200 = '2026-05-14T09:00:00.000Z';
+
+  it('con el plazo cumplido pero la promesa viva, NO se borra', () => {
+    expect(presupuestoCaducado(hace200, ahora, 90, '2026-12-28T09:00:00.000Z')).toBe(false);
+  });
+
+  it('cumplido el plazo y vencida la promesa, se borra', () => {
+    expect(presupuestoCaducado(hace200, ahora, 90, '2026-11-29T09:00:00.000Z')).toBe(true);
+  });
+
+  it('la promesa no ADELANTA el borrado: el plazo sigue siendo el suelo', () => {
+    // Un presupuesto de anteayer con validez de un día ya no promete nada, y
+    // aun así no se toca hasta los 90 días: el PDF es la única constancia de lo
+    // que se le ofreció a esa persona.
+    const anteayer = '2026-11-28T09:00:00.000Z';
+    expect(presupuestoCaducado(anteayer, ahora, 90, '2026-11-29T09:00:00.000Z')).toBe(false);
+  });
+
+  it('sin la fecha en los metadatos manda el plazo general, que es lo que había', () => {
+    for (const sin of [undefined, null, '', 'pronto', 12345, {}]) {
+      expect(presupuestoCaducado(hace200, ahora, 90, sin), String(sin)).toBe(true);
+    }
   });
 });

@@ -165,7 +165,23 @@ export const getContractForSigning = onCall(
       depositAmount: contract.reservationSnapshot?.depositAmount,
       pickupLocation: contract.reservationSnapshot?.pickupLocation,
       returnLocation: contract.reservationSnapshot?.returnLocation,
-      pdfUrl: contract.pdfUrl,
+      /**
+       * ⚠️ **Solo con el enlace VIVO.** Esta URL lleva el token de descarga del
+       * objeto de Storage, así que **se salta `storage.rules`** y no caduca
+       * nunca: quien la tenga abre el PDF sin autenticarse. Se devolvía sin
+       * mirar el estado, de modo que un enlace de firma `used`, `expired` o
+       * `cancelled` seguía entregando una URL viva del contrato — o sea que
+       * cancelar un enlace no retiraba lo que ese enlace daba.
+       *
+       * La pantalla ya no pinta el botón fuera de `active` (todo el cuerpo vive
+       * en la rama del estado activo), pero eso es la interfaz: lo que cruza la
+       * frontera es esta respuesta, y la contesta un callable **sin
+       * autenticación**. Es la mitad de N-39 que sí dependía de nosotros.
+       *
+       * Sigue siendo el PDF del propio contrato de quien firma, y es un solo
+       * objeto: `contract-signed.pdf` y `signature.png` llevan tokens propios.
+       */
+      pdfUrl: effectiveStatus === 'active' ? contract.pdfUrl : undefined,
       highlights: buildHighlights(contract),
       locale: resolveLocale(contract),
       status: effectiveStatus,

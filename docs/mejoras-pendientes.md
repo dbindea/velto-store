@@ -15,6 +15,129 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 30 de noviembre de 2026 (tarde) — la lista, y lo que Dorel decidió de ella
+
+Pidió la lista de lo que quedaba y decidió sobre ella en el mismo mensaje. Lo que
+dijo, y lo que se hizo con cada cosa:
+
+| qué | su decisión | estado |
+|---|---|---|
+| **M-65** · el PDF del contrato sustituido se pisa | hacerlo | ✅ hecho y recorrido en desarrollo |
+| **el `fetch` a Resend sin plazo** | hacerlo | ✅ los cinco envíos |
+| **M-62** · los presupuestos no caducan | «hay que borrarlos después de un cierto tiempo» | ✅ a los 90 días |
+| **N-39** · enlaces firmados de corta vida | «si para los futuros enlaces no hay riesgo de apertura de enlaces, lo dejamos como está» | ✅ cerrado, **medido antes** |
+| **N-44** · el webhook de cobro no manda correo | «dejamos solo Telegram, sin correo» | ⛔ no se hace |
+| **el aviso de una devolución a tarjeta** | «no es necesario que avise» | ⛔ no se hace |
+| **VeriFactu** · la revisión de diciembre | «no hacemos VeriFactu» | ⛔ aparcado — ver abajo |
+
+⚠️ **Y M-65 eran TRES ficheros, no uno.** La entrada de esta lista solo nombraba
+el PDF firmado; se pisan también el original —en la **propia** llamada de
+sustitución— y la **firma manuscrita** del cliente. Peor: la copia tenía que ir
+doscientas líneas por encima del bloque de archivado, porque el `file.save()` del
+PDF nuevo escribe sobre la ruta fija mucho antes. Un arreglo escrito «donde toca»
+habría copiado el fichero nuevo y nadie se habría enterado.
+
+⚠️ **Esta entrada también describía mal la consecuencia.** Decía que el botón del
+archivado «bajaría el PDF nuevo», y no: al pisarse el objeto cambia su token, así
+que la URL archivada deja de validar y la descarga **falla** con el respaldo de
+abrir en otra pestaña. Es menos grave de lo que ponía y más difícil de
+diagnosticar.
+
+⚠️ **N-39 se cerró con una medición, no con una impresión**, que es lo que su
+condición pedía: hay **seis** functions sin autenticación en todo el repositorio
+y **solo una** devuelve una URL privada —el contrato de quien va a firmarlo—. No
+hay fuga de un documento ajeno ni acceso a carpeta. Lo que sí salió, y se
+arregló, es que ese `pdfUrl` se entregaba **sin mirar el estado del enlace**: uno
+`used`, `expired` o `cancelled` seguía sirviendo una URL viva, o sea que cancelar
+un enlace no retiraba lo que daba. Y el comentario de `storage.rules` que
+afirmaba que «la pantalla de firma no toca Storage» era falso y llevaba a dar la
+vía por cerrada.
+
+⚠️ **De VeriFactu queda dicho el dato, no la decisión:** la fecha del BOE sigue
+siendo el **1 de enero de 2027** para sociedades (RD-ley 15/2025) y el
+aplazamiento a 2028 está anunciado y **no publicado**. Producción emite facturas
+desde el 17 de septiembre y la cola de `verifactuSubmissions` crece sola, sin
+mirar la bandera. Es su decisión y está tomada; lo que la cambiaría es un real
+decreto publicado. Ver [verifactu-alta.md](verifactu-alta.md) § 0 bis.
+
+### Y tres cosas que salieron al hacerlo
+
+- ⚠️ **El versionado está encendido en los dos buckets y no hay ninguna regla de
+  ciclo de vida.** Eso cambia el diseño de M-62: borrar el objeto vivo **no borra
+  nada**, lo pasa a versión no actual. Por eso el barrido borra por generación.
+  Medido, no leído — y corrige de paso a esta lista, que decía «tres carpetas en
+  `quotes/`» cuando producción tiene **7** y desarrollo 39.
+- ⚠️ **El 404 de `documentLink` eran tres palabras en Times New Roman**, servidas
+  como HTML dentro de WhatsApp, iguales para «tu documento se retiró» y «te has
+  equivocado al teclear». Al borrar presupuestos ése pasa a ser el final normal de
+  todos sus enlaces, así que entraba en la misma pasada.
+- ⚠️ **`contractInfo.emailedAt` de la reserva sobrevivía a una sustitución**, así
+  que el sobre decía que el contrato ya se le había mandado al cliente teniendo
+  delante uno nuevo y sin firmar. Cuarto caso del mismo patrón: `set(merge: true)`
+  funde los mapas anidados.
+
+### Lo que encontró la revisión del diff, y ninguno lo cazaba un test
+
+Nueve hallazgos confirmados sobre un cambio que ya tenía el typecheck limpio, 919
+tests en verde y **cinco comprobaciones en vivo contra desarrollo**. Los dos
+primeros son de los que no se ven mirando:
+
+1. ⚠️ **El `catch` del plazo le decía «puede haber salido» a un fallo de
+   conexión.** Un fallo de DNS o de red rechaza con `TypeError: fetch failed`
+   **sin mandar un byte**, y recibía el mismo mensaje que un plazo agotado. O sea
+   que el arreglo de hoy producía el consejo contrario al correcto: llamar al
+   cliente por un correo que no existe y **no volver a pulsar**. Se distinguen
+   por el nombre del error.
+2. ⚠️ **La página de «caducado» hablaba de PRESUPUESTOS y se servía para los
+   cuatro tipos.** El enlace `/d/…` sirve presupuesto, justificante, recibo e
+   informe de inspección, y el barrido solo toca `quotes/`: un recibo con un
+   carácter de menos en el id le decía al cliente que «los presupuestos se
+   guardan un tiempo limitado y este ya se ha retirado». El tipo estaba resuelto
+   tres líneas antes y no se usaba.
+3. **Un borrado que falle con algo distinto de un 404 abortaba el barrido** y
+   dejaba sin borrar todo lo que viniera detrás — para siempre, porque el listado
+   llega en orden y mañana tropezaría igual.
+4. **El suelo del plazo se calculaba con el ajuste de HOY**, así que bajar
+   `quoteValidityDays` podía borrar un PDF cuyo «Válido hasta» impreso sigue en el
+   futuro: el único caso en que el barrido se llevaba un papel vigente. Hoy la
+   fecha viaja en los metadatos del objeto.
+5. **Sobrevivían tres campos más de `contractInfo`** a una sustitución
+   —`signedAt`, `signedPdfUrl` y `signingUrl`—, con el mismo razonamiento que
+   justificó borrar `emailedAt`. Hoy no los lee nadie; se cierran igual.
+6. **Si el flujo del PDF falla, el error se le entregaba al cliente COMO si fuera
+   el PDF**: las cabeceras están puestas antes de abrir el flujo, así que el visor
+   no enseña ningún mensaje — dice que el PDF está dañado. Preexistente, y el
+   barrido **abre esa ventana de verdad** (el objeto puede desaparecer entre
+   mirar los metadatos y leerlo).
+7. **El comentario de `firebaseDownloadUrl` afirmaba ser «el único sitio»** y
+   quedan cuatro copias a mano. Corregido el comentario, no el código: migrarlas
+   obliga a redesplegar `signContract` y los seis generadores de PDF.
+
+⚠️ **Y uno queda abierto porque es preexistente y es una decisión, no un
+arreglo:** un **correo de contacto que falle destruye el mensaje**. El `catch`
+solo registra una línea, la web contesta «enviado» con su referencia, nada marca
+el documento, no hay segundo canal —ese formulario no manda Telegram— y el
+barrido lo borra a las 24 horas. El plazo nuevo de 12 s le añade un disparador
+rutinario a lo que antes solo producía un 403 de Resend. Lo que hay que decidir
+es qué se escribe cuando el aviso falla: marcarlo y no barrerlo, o reintentarlo.
+
+### Lo que NO se hizo, y conviene que esté dicho
+
+- **El `fetch` de `redsys-refund.ts` sigue sin plazo**, a propósito: ahí un corte
+  no es un aviso perdido sino la duda de si el banco aceptó la devolución.
+- **`sendSignedContractEmail` escribe los dos `emailedAt` DESPUÉS del envío**, así
+  que un corte deja el correo posiblemente entregado y sin constancia. El plazo no
+  lo arregla —abortar no deshace nada— y por eso el mensaje dice «no se pudo
+  **confirmar**». Arreglarlo de verdad es decidir qué se escribe cuando no se sabe.
+- **`generateContractPdf` acuña un token NUEVO en cada regeneración** en vez de
+  reutilizarlo como hace `uploadPdf()`, así que cualquier `pdfUrl` del contrato sin
+  firmar que ya se haya compartido muere en cada regeneración. Contradice la regla
+  escrita en ese mismo helper. Encontrado al mirar, no tocado.
+- **`quoteUrl` de una solicitud de la web no está declarado en el modelo**, así que
+  el backoffice no puede leerlo — y el comentario que dice «así el operador puede
+  reenviar el mismo papel que recibió el cliente» describe algo que hoy no se puede
+  hacer. Quinto caso del patrón de `contractInfo.emailedAt`.
+
 ## Estado a 30 de noviembre de 2026 — los tres avisos que faltaban
 
 Dorel preguntó tres cosas: si le llega un Telegram cuando entra una pre-reserva,
@@ -375,7 +498,19 @@ traspaso.
 
 Y sale **una pendiente nueva**, encontrada al preparar N-45:
 
-### ⬜ M-65 · Al sustituir un contrato firmado, su PDF se pisa
+### ✅ M-65 · Al sustituir un contrato firmado, su PDF se pisa — hecho el 30 de noviembre de 2026
+
+**Hecho y recorrido en desarrollo con dos sustituciones reales**, antes de la
+primera de verdad, que es lo que esta entrada pedía. Lo que sigue es el
+planteamiento original, y hay que leerlo sabiendo que se quedó corto en dos
+cosas: eran **tres** ficheros y no uno —también el PDF sin firmar y la firma
+manuscrita—, y la copia tenía que ir **antes de componer el PDF**, no en el
+bloque de archivado. El detalle está en CLAUDE.md, «Y el archivado conservaba los
+DATOS y no los FICHEROS».
+
+<details>
+<summary>El planteamiento original</summary>
+
 
 ⚠️ **El archivado conserva los DATOS y no el FICHERO.** `generateContractPdf`
 con `supersede` copia el contrato entero a `contracts/{reservaId}-v{n}` —número,
@@ -406,6 +541,8 @@ El arreglo son unas quince líneas: al archivar, **copiar** el objeto a
 ⚠️ **Hoy no urge porque no hay ningún contrato que sustituir** —N-45 se decidió
 que no—, pero esto hay que hacerlo **antes** de la primera sustitución real, no
 después: después el fichero ya está pisado.
+
+</details>
 
 ### ✅ M-68 · La hora por defecto de alquiler eran TRES horas distintas *(6 nov 2026)*
 
@@ -717,12 +854,19 @@ Se cerró **por coherencia**: el mismo día nacieron dos avisos con enlace, y
 dejar el tercero sin él es la divergencia entre piezas hermanas que este
 proyecto evita a propósito.
 
-### ⬜ N-44 · El webhook de cobro no manda correo
+### ⛔ N-44 · El webhook de cobro no manda correo — descartado por Dorel el 30 de noviembre de 2026
 
-Telegram es el pitido; el correo es el registro escrito que queda cuando el
-pitido falla y el que se puede buscar dentro de seis meses. Reutiliza la cáscara
-de `functions/src/alerts/email-shell.ts`, como el resumen diario y el aviso de
-una solicitud nueva.
+**«Dejamos solo Telegram, sin correo.»** Queda dicho lo que se renuncia, que es
+el argumento que había a favor: Telegram es el pitido y el correo es el registro
+escrito que se puede buscar dentro de seis meses. Si algún día un cobro se
+discute y el aviso se perdió, esto se reabre — y entonces reutiliza la cáscara de
+`functions/src/alerts/email-shell.ts`, como el resumen diario.
+
+### ⛔ El aviso de una devolución a tarjeta — descartado por Dorel el mismo día
+
+**«No es necesario que avise.»** Y tiene su lógica: la lanza una persona con
+permiso `refundPayments`, así que quien la hace ya lo sabe. Era el único camino
+por el que sale dinero sin pitido.
 
 ### ✅ N-46 · El WhatsApp de la prórroga, el día antes — hecho el 7 de noviembre de 2026
 
@@ -877,23 +1021,42 @@ idéntico—, así que no corrigen ningún fallo. Entran en la próxima tanda qu
 producción. Se mide con `source.storageSource.generation` del
 `functions:list --project prod --json`.
 
-### ⬜ M-62 · Los presupuestos de `quotes/` no caducan nunca
+### ✅ M-62 · Los presupuestos de `quotes/` no caducan nunca — hecho el 30 de noviembre de 2026
 
-Salió comprobando el Storage de producción: hay tres carpetas en `quotes/` **sin
-documento detrás**, y eso es correcto —un presupuesto no persiste nada por
-diseño—. Lo que no está decidido es que esos PDF llevan dentro el nombre del
-cliente y su precio, su enlace `/d/q…` es el secreto, y **se quedan ahí para
-siempre**. Un presupuesto «tan efímero como era» que vive indefinidamente no es
-efímero. Sería una limpieza por fecha, no un huérfano que arreglar.
+Decisión de Dorel: **«hay que borrar los presupuestos después de un cierto
+tiempo.»** Se borran a los **90 días**, con el suelo de lo que el papel promete
+(`max(90, quoteValidityDays)`), desde un barrido colgado del resumen de las 9:00.
+El por qué de cada decisión —el plazo, el mecanismo, el borrado por generación y
+el modo de ensayo— está en CLAUDE.md, «Los documentos que no son el contrato».
 
-### ⬜ N-39 · Servir los ficheros privados con enlaces firmados de corta vida
+⚠️ **Y esta entrada decía «tres carpetas en `quotes/`», que había envejecido**:
+medido el 30 de noviembre, producción tiene **7** y desarrollo **39**. El
+diagnóstico sí era bueno: esos PDF llevan dentro el nombre del cliente y su
+precio, su enlace `/d/q…` es el único secreto, y se quedaban ahí para siempre
+mientras la política de privacidad borra el nombre y el teléfono de esa misma
+persona a las 72 horas.
 
-Es la mitad que falta del cierre de Storage del 24 de septiembre. Hoy se sirven
-con `getDownloadURL()`, que devuelve una URL con `?token=` y **se salta
-`storage.rules`**: quien la tenga entra sin autenticarse. Lo cerrado es «cuenta
-de Google cualquiera + ruta conocida»; lo abierto es una URL filtrada y los
-tokens que quedaron vivos. Está explicado en CLAUDE.md, «Storage: autenticado NO
-es autorizado».
+### ✅ N-39 · Servir los ficheros privados con enlaces firmados — cerrado por Dorel el 30 de noviembre de 2026
+
+**Su condición: «si para los futuros enlaces no hay riesgo de apertura de
+enlaces, lo dejamos como está; los que ya se abren son míos y los controlo yo».**
+Se midió antes de contestarle, superficie por superficie, y la condición se
+cumple: hay **seis** functions sin `request.auth` en todo el repositorio y **solo
+una** devuelve una URL privada —`getContractForSigning`, el contrato de quien va
+a firmarlo—. Nada de lo que llega a un cliente lleva dentro una URL de Storage: el
+contrato firmado va **adjunto**, `documentLink` **sirve los bytes** en vez de
+redirigir y las fotos públicas no llevan token. **No hay fuga de un documento
+ajeno ni acceso a carpeta.**
+
+⚠️ **Lo que sí se arregló es lo que sí dependía de nosotros:** ese `pdfUrl` se
+entregaba sin mirar el estado del enlace de firma, así que uno `used`, `expired`
+o `cancelled` seguía sirviendo una URL viva — **cancelar un enlace no retiraba lo
+que ese enlace daba**. Hoy solo sale con el enlace `active`.
+
+El diagnóstico de fondo sigue siendo cierto y por eso se conserva: `getDownloadURL()`
+devuelve una URL con `?token=` que **se salta `storage.rules`**, y quedan tokens
+vivos de ficheros cuyas fichas ya se borraron. Lo que cambia es que eso ya no es
+una tarea abierta, es un hecho conocido y aceptado.
 
 ### ⬜ N-40 · Consultar VIES antes de emitir una factura
 
@@ -986,6 +1149,19 @@ en reserva. Lo corregido va en cuatro commits (`037485d`, `6f8d6a4`, `7dac85e`,
 `dfe2de2`); aquí queda **lo que no se tocó y por qué**.
 
 ### ⬜ N-38 · Asignar un cobro libre a una reserva — HOY NO SE PUEDE
+
+> ⚠️ **Esta entrada ENVEJECIÓ y lo de abajo ya no describe el estado.** El caso
+> real que la justificaba —la señal de una pre-reserva cobrada dos veces— lo
+> cerró `signal-adoption.util.ts` el **18 de octubre de 2026**: al convertir, la
+> reserva **adopta** ese cobro en vez de sembrar una segunda fila. Nadie volvió a
+> esta entrada, así que durante seis semanas la lista de pendientes describió como
+> vivo un fallo ya corregido, con sus dos citas del código incluidas. Comprobado
+> el 30 de noviembre contra `reservation.service.ts`, que lee `adoptSignal` y
+> actualiza el cobro adoptado en el mismo `writeBatch`.
+>
+> **Lo que sigue abierto es el caso genérico**: un cobro libre que **no** viene de
+> una pre-reserva no se puede asignar después a una reserva. Eso no lo resuelve la
+> adopción, que es específica de `bookingRequestId`.
 
 Dorel preguntó el 3 de octubre de 2026 si un cobro libre de un importe
 cualquiera se puede asignar después a una reserva con su concepto. **No existe.**

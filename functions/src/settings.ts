@@ -119,3 +119,24 @@ export async function operationSettings(): Promise<OperationSettings> {
     return { ...DEFAULTS };
   }
 }
+
+/**
+ * Cuántos días se ofrece un presupuesto, con el respaldo del `.env` por delante.
+ *
+ * ⚠️ **Vive aquí porque lo preguntan DOS sitios y tienen que contestar lo
+ * mismo.** Lo resolvía solo `generateQuotePdf`, que es quien imprime «Válido
+ * hasta» dentro del papel; desde el 30 de noviembre de 2026 lo necesita también
+ * el barrido que **borra** los PDF de presupuesto, porque no se puede borrar un
+ * papel que la propia aplicación sigue declarando vigente. Con la resolución
+ * copiada en los dos, subir la validez a 90 días en Ajustes dejaría presupuestos
+ * borrándose antes de caducar, y el que lo descubriría es un cliente.
+ *
+ * El `VELTO_QUOTE_VALIDITY_DAYS` del entorno gana si está puesto —hoy no lo está
+ * en ninguno de los dos—; si no, manda Ajustes, y sin documento, los 7 del
+ * código.
+ */
+export async function quoteValidityDays(): Promise<number> {
+  const delEntorno = Number(process.env.VELTO_QUOTE_VALIDITY_DAYS || 0);
+  if (isFinite(delEntorno) && delEntorno > 0) return delEntorno;
+  return (await operationSettings()).quoteValidityDays;
+}

@@ -107,6 +107,33 @@ const TELEGRAM_BOT_TOKEN = defineSecret('TELEGRAM_BOT_TOKEN');
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
+/**
+ * Cuánto se espera a Resend en cada uno de los tres envíos de este fichero.
+ *
+ * ⚠️ **Sin plazo, un envío colgado se come los 60 segundos de la function y lo
+ * que va DETRÁS no llega a ejecutarse** — que es el coste de verdad, porque hay
+ * un visitante de la web esperando una respuesta. Es lo que ya estaba
+ * diagnosticado en el comentario de `createBookingRequest` y lo que justificó
+ * poner el aviso de Telegram DELANTE del correo; esto es el arreglo de la causa
+ * en vez del orden.
+ *
+ * Los tres valores son distintos a propósito, y lo que los separa es **qué
+ * queda si se corta**:
+ *
+ * | envío | plazo | por qué |
+ * |---|---|---|
+ * | el aviso a la agencia de una pre-reserva | 6 s | tiene respaldo: el Telegram de la misma noticia ya salió, así que perder el correo no pierde la noticia. Y detrás van cuatro pasos más —el presupuesto, su enlace, el correo al cliente y la respuesta— |
+ * | el correo al CLIENTE con su presupuesto | 10 s | no tiene respaldo: es automático y no hay botón de reenviar, así que si se corta solo queda llamarle. Es el último paso antes de contestar |
+ * | el formulario de contacto | 12 s | el correo es el ÚNICO aviso que existe: ese formulario no manda Telegram. Cortarlo pronto es no enterarse, sin segundo canal que lo tape |
+ *
+ * ⚠️ **Y abortar no deshace nada**: Resend recibió la petición o no la recibió.
+ * Lo que se pierde es el acuse. Por eso los tres van dentro de su `try` y lo
+ * importante está escrito en Firestore **antes** del envío.
+ */
+const PLAZO_AVISO_AGENCIA_MS = 6_000;
+const PLAZO_CORREO_CLIENTE_MS = 10_000;
+const PLAZO_CONTACTO_MS = 12_000;
+
 /** La colección de las solicitudes de la web. */
 const SOLICITUDES = 'bookingRequests';
 
@@ -1212,6 +1239,8 @@ async function avisarCliente(
       html,
       text,
     }),
+    // El más largo de los tres: este correo no tiene respaldo. Ver PLAZO_*.
+    signal: AbortSignal.timeout(PLAZO_CORREO_CLIENTE_MS),
   });
   if (!r.ok) {
     throw new Error(`Resend respondió ${r.status}: ${await r.text()}`);
@@ -1241,7 +1270,9 @@ async function avisarSolicitud(id: string, s: BookingRequestEmailData): Promise<
       subject: asuntoDeCorreo(subject),
       html,
       text
-    })
+    }),
+    // El más corto: el Telegram de esta misma noticia ya salió. Ver PLAZO_*.
+    signal: AbortSignal.timeout(PLAZO_AVISO_AGENCIA_MS)
   });
   if (!r.ok) {
     throw new Error(`Resend respondió ${r.status}: ${await r.text()}`);
@@ -1393,6 +1424,9 @@ async function enviarCorreo(subject: string, html: string, text: string): Promis
   const empresa = companyConfig();
   const r = await fetch(RESEND_API_URL, {
     method: 'POST',
+    // Doce segundos: aquí el correo es el único aviso que existe, porque el
+    // formulario de contacto no manda Telegram. Ver PLAZO_*.
+    signal: AbortSignal.timeout(PLAZO_CONTACTO_MS),
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       from: `${empresa.brandName} <${empresa.email}>`,

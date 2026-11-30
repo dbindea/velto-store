@@ -52,8 +52,14 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
 import { storageBucket } from '../admin-guard';
+import { companyConfig } from '../company-config';
 import { publicBaseUrl } from '../public-url';
 import { disposicionEnLinea, nombreDePdf, palabraDocumento } from './nombre-descarga';
+import {
+  localeDeAcceptLanguage,
+  paginaNoDisponible,
+  type MotivoNoDisponible
+} from './pagina-no-disponible';
 
 /** Ids we mint: URL-safe, no separators, nothing to mistype over the phone. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/;
@@ -171,6 +177,35 @@ export function documentLinkUrl(shortId: string): string {
   return `${publicBaseUrl()}/d/${shortId}`;
 }
 
+/**
+ * Contesta con la página de «este enlace ya no sirve», en el idioma que pida el
+ * navegador del cliente.
+ *
+ * ⚠️ **Las dos causas se contestaban IGUAL y con tres palabras sin marca.** Ver
+ * `pagina-no-disponible.ts`: desde que los presupuestos se borran a los 90
+ * días, esto es el final normal de todos sus enlaces, no un caso raro.
+ */
+function noDisponible(
+  res: Parameters<Parameters<typeof onRequest>[0]>[1],
+  acceptLanguage: unknown,
+  motivo: MotivoNoDisponible
+): void {
+  const empresa = companyConfig();
+  res.status(404);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  // Sin caché: lo que hoy no está pudo volver —un justificante se regenera en
+  // su misma ruta—, y una página de error cacheada cinco minutos sobreviviría a
+  // su propia causa.
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(
+    paginaNoDisponible(motivo, localeDeAcceptLanguage(acceptLanguage), {
+      marca: empresa.brandName,
+      telefono: empresa.phone,
+      correo: empresa.email
+    })
+  );
+}
+
 export const documentLink = onRequest(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.status(405).send('Method Not Allowed');
@@ -185,7 +220,9 @@ export const documentLink = onRequest(async (req, res) => {
   const kind = documentKindOf(shortId);
 
   if (!path || !kind) {
-    res.status(404).send('Documento no encontrado');
+    // Un id que no se puede interpretar: casi siempre un enlace copiado a
+    // medias. No es lo mismo que un documento retirado, y no se dice igual.
+    noDisponible(res, req.headers['accept-language'], 'desconocido');
     return;
   }
 
@@ -205,7 +242,23 @@ export const documentLink = onRequest(async (req, res) => {
       [metadata] = await file.getMetadata();
     } catch (err) {
       if (Number((err as { code?: number | string } | null)?.code) === 404) {
-        res.status(404).send('Documento no encontrado');
+        /*
+         * El id es bueno y el objeto ya no está.
+         *
+         * ⚠️ **El texto depende del TIPO, y dar el mismo a los cuatro era
+         * contar algo falso.** Para un presupuesto esto es el final normal de
+         * su enlace —el barrido se lo lleva a los 90 días— y se le puede
+         * explicar; para un recibo, un justificante o un informe de
+         * inspección, que **no se barren**, la causa es otra —un id copiado a
+         * medias, un documento reemitido— y decirle que «los presupuestos se
+         * guardan un tiempo limitado» es explicarle algo que no ha pasado
+         * sobre un papel que no es el suyo.
+         */
+        noDisponible(
+          res,
+          req.headers['accept-language'],
+          kind === 'quote' ? 'presupuestoRetirado' : 'caducado'
+        );
         return;
       }
       throw err;
@@ -233,11 +286,48 @@ export const documentLink = onRequest(async (req, res) => {
       .createReadStream()
       .on('error', (err) => {
         logger.error('documentLink: stream failed', { path, err });
-        if (!res.headersSent) res.status(500).send('No se pudo leer el documento');
+        if (res.headersSent) return;
+        /*
+         * ⚠️ **Hay que QUITAR las cabeceras del PDF antes de contestar un
+         * error, y no hacerlo era lo peor que podía ver un cliente.** Están
+         * puestas desde antes de abrir el flujo, y `setHeader()` no vuelca
+         * nada, así que `headersSent` sigue siendo `false` y el cuerpo del
+         * error salía con `Content-Type: application/pdf` y el
+         * `Content-Disposition` con el nombre del documento: el visor del
+         * cliente no le enseña ningún mensaje — le dice que su PDF está
+         * dañado, o le descarga un «Justificante_1234JKL_…pdf» de 28 bytes.
+         *
+         * ⚠️ **Y el barrido de presupuestos ABRE esta ventana de verdad**: el
+         * objeto puede desaparecer entre el `getMetadata()` y el flujo.
+         */
+        res.removeHeader('Content-Type');
+        res.removeHeader('Content-Disposition');
+        res.removeHeader('Cache-Control');
+        if (Number((err as { code?: number | string } | null)?.code) === 404) {
+          noDisponible(
+            res,
+            req.headers['accept-language'],
+            kind === 'quote' ? 'presupuestoRetirado' : 'caducado'
+          );
+          return;
+        }
+        // Un fallo transitorio no es un documento que no exista, así que no se
+        // le dice que ya no está: se dice que ahora no se puede.
+        res.status(500);
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.send('No se pudo leer el documento');
       })
       .pipe(res);
   } catch (err) {
     logger.error('documentLink: unexpected failure', { path, err });
-    res.status(500).send('No se pudo leer el documento');
+    if (res.headersSent) return;
+    // Por lo mismo que arriba: aquí ya pueden estar puestas las cabeceras del
+    // PDF, y un error servido como `application/pdf` es un PDF dañado.
+    res.removeHeader('Content-Type');
+    res.removeHeader('Content-Disposition');
+    res.removeHeader('Cache-Control');
+    res.status(500);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send('No se pudo leer el documento');
   }
 });

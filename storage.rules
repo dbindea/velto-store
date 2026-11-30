@@ -71,10 +71,20 @@ service firebase.storage {
     }
 
     /**
-     * Contratos. Ruta: `contracts/{reservationId}/{fichero}`.
+     * Contratos. Ruta: `contracts/{reservationId}/{fichero}`, y los archivados
+     * en `contracts/{reservationId}/v{n}/{fichero}` — los cubre el `**`.
      *
-     * La pantalla de firma **no toca Storage**: el backend le sirve lo que
-     * necesita, así que aquí no hace falta ninguna excepción pública.
+     * ⚠️ **Aquí ponía que «la pantalla de firma no toca Storage», y era
+     * FALSO.** El navegador del cliente pide el PDF **directamente** a
+     * `firebasestorage.googleapis.com`: `getContractForSigning` le devuelve la
+     * URL con el token de descarga del objeto, y esa URL **se salta esta
+     * regla**, porque el token vale por sí mismo. Es cierto que no hace falta
+     * ninguna excepción pública, pero por el motivo contrario al escrito: no
+     * porque la petición no llegue, sino porque no pasa por aquí.
+     *
+     * Leído como estaba, llevaba a dar esta vía por cerrada. Lo que la acota
+     * es que el enlace solo se entrega mientras el de firma está `active`, que
+     * es un solo objeto y que es el contrato de quien firma. Ver N-39.
      */
     match /contracts/{reservationId}/{allPaths=**} {
       allow read, write: if isAuthorized();
