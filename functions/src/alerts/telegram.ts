@@ -439,6 +439,108 @@ export function mensajeSolicitud(s: SolicitudParaAvisar, baseUrl?: string): stri
   return lineas.join('\n');
 }
 
+/** Lo que hace falta para avisar de una consulta del formulario de contacto. */
+export interface ContactoParaAvisar {
+  /** `C-XXXXXX`. Es lo único que el visitante se lleva de la pantalla. */
+  referencia: string;
+  /** El rótulo del motivo, ya legible: «Quiere alquilar», no `alquilar`. */
+  motivo: string;
+  nombre: string;
+  /** Normalizado, sin `+`, como en una pre-reserva. */
+  telefono: string;
+  /** Opcional: el formulario solo exige el teléfono. */
+  correo?: string;
+  /**
+   * Las filas propias de su rama, ya rotuladas y en el orden del correo —
+   * «Cuánto tiempo: 4-7 días», «Qué coche busca: una furgoneta»…
+   *
+   * ⚠️ **Las compone quien llama y no esto**, porque los rótulos y los
+   * enumerados viven en `contact-core.ts` con el validador: duplicarlos aquí
+   * sería una segunda tabla que acabaría diciendo otra cosa.
+   */
+  filas?: string[];
+  /** Lo que la persona escribió con sus palabras. Va entero. */
+  mensaje?: string;
+  /**
+   * ⚠️ **Si el correo de esta consulta salió o no, y por eso este aviso
+   * existe.**
+   *
+   * `'sin-clave'` no es lo mismo que `'fallo'`: el primero es un entorno sin
+   * configurar y el segundo un envío que se intentó. Los dos se dicen, porque
+   * los dos significan que el correo **no está en el buzón** — que es la única
+   * cosa que había que saber.
+   */
+  correoSalio: 'enviado' | 'sin-clave' | 'fallo';
+}
+
+/**
+ * El aviso de una consulta del formulario de contacto.
+ *
+ * ⚠️ **Nace porque un correo fallido se tragaba el mensaje de una persona**, y
+ * sin ruido: el `catch` escribía una línea de log, la web contestaba «enviado»
+ * con su referencia, nada marcaba el documento, **ese formulario no manda
+ * Telegram** y el barrido de las 9:00 lo borraba a las 24 horas. La consulta
+ * existía un día en una colección sin pantalla y se iba.
+ *
+ * ⚠️ **Y sale SIEMPRE, no solo cuando el correo falla**, que era la decisión
+ * fácil y la equivocada. Dos razones:
+ *
+ * 1. **Un aviso que solo se dispara en un fallo es un aviso que nadie ha visto
+ *    funcionar.** No hay forma de provocar un fallo de Resend a demanda, así
+ *    que la rama se habría escrito y no se habría ejecutado nunca — el patrón
+ *    de fallo que más se repite en este proyecto. Saliendo siempre, se prueba
+ *    enviando el formulario.
+ * 2. **Arregla de paso el otro agujero**: una consulta que entra a las dos de
+ *    la mañana no sonaba, saliera el correo o no.
+ *
+ * ⚠️ **Lleva el contenido DENTRO, y no un enlace**, al revés que los otros
+ * cuatro avisos: las consultas de contacto **no tienen pantalla en el
+ * backoffice** —no hay ruta, ni componente, ni servicio—, así que un enlace
+ * llevaría al panel o al login. Y hay un segundo motivo: el documento se borra
+ * a las 24 horas, así que pasado ese plazo este mensaje es el único sitio donde
+ * queda lo que esa persona escribió. Con el correo ya pasaba exactamente lo
+ * mismo, así que no abre un caso nuevo de privacidad; queda dicho para que
+ * nadie lo descubra por su cuenta.
+ */
+export function mensajeContacto(c: ContactoParaAvisar): string {
+  const lineas: string[] = [
+    '📨 <b>Nueva consulta de la web</b>',
+    '',
+    `${esc(c.motivo)} · Consulta <code>${esc(c.referencia)}</code>`,
+    // El teléfono en `<code>`: se copia tocándolo, y contestar es la única
+    // acción posible de este aviso. Ver `mensajeSolicitud`.
+    [
+      `<b>${esc(c.nombre.trim() || 'sin nombre')}</b>`,
+      `<code>${esc(formatPhone(c.telefono))}</code>`
+    ].join(' · ')
+  ];
+
+  if (c.correo?.trim()) lineas.push(esc(c.correo.trim()));
+  for (const f of c.filas || []) {
+    if (f.trim()) lineas.push(esc(f.trim()));
+  }
+  if (c.mensaje?.trim()) lineas.push(`«${esc(c.mensaje.trim())}»`);
+
+  /*
+   * ⚠️ **Lo que no consta se calla, pero esto se dice al REVÉS**: lo normal es
+   * que el correo haya salido y entonces no hace falta decir nada. La línea
+   * aparece solo cuando NO salió, que es cuando este aviso pasa de ser un
+   * pitido a ser el único sitio donde está la consulta.
+   */
+  if (c.correoSalio !== 'enviado') {
+    lineas.push(
+      '',
+      c.correoSalio === 'sin-clave'
+        ? '⚠️ <b>El correo NO salió</b>: este entorno no tiene Resend configurado.'
+        : '⚠️ <b>El correo NO salió.</b> Esta consulta no está en el buzón, y se borra a las 24 h: contéstala desde aquí.'
+    );
+  }
+
+  lineas.push('', `<a href="https://wa.me/${encodeURIComponent(c.telefono)}">Abrir WhatsApp</a>`);
+
+  return lineas.join('\n');
+}
+
 /**
  * El aviso con la marca del entorno, si no es producción.
  *

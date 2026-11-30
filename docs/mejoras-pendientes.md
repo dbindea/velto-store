@@ -15,6 +15,60 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 30 de noviembre de 2026 (noche) — cuatro encargos más de la lista
+
+| qué | su decisión | estado |
+|---|---|---|
+| **el correo de contacto que se tragaba el mensaje** | «para el correo fallido con un Telegram me vale» | ✅ hecho, y sale **siempre** |
+| **M-57** · `minimumRentalDays` | «solo informativo sin bloqueo» | ✅ hecho — y destapó una frase falsa en la web |
+| **N-41** · DMARC | «indícame qué hacer y lo hago» | 📋 medido y escrito: le toca a él |
+| **M-52 y M-58** · contraste, «mira el hover también» | a mi criterio | ✅ hecho y medido en los cuatro temas |
+
+⚠️ **El aviso de contacto sale SIEMPRE y no solo cuando el correo falla**, que
+era la decisión fácil. Un aviso que solo se dispara en un fallo es un aviso que
+nadie ha visto funcionar —no hay forma de provocar un fallo de Resend a demanda—
+y además así se arregla el otro agujero: una consulta que entra de madrugada no
+sonaba, saliera el correo o no. Y `enviarCorreo()` tuvo que **devolver** qué
+pasó: la falta de clave salía por un `return`, así que «no saltó el `catch`»
+nunca significó «el correo salió».
+
+⚠️ **M-57 tenía la premisa a medias y eso era lo importante.** «Nadie rechaza una
+reserva más corta» es falso cuando la tabla de tramos **empieza en el mínimo**:
+ahí no hay tarifa y las cuatro capas lo paran. Y la ficha pública, con una sola
+rama para «no vino el coche», le decía al cliente que **«esas fechas acaban de
+ocuparse»** — falso, contradicho por la tabla de datos de la misma página, y
+mandándole a probar rangos cortos que iban a fallar igual. Era el único perjuicio
+real de todo el asunto y entró en la misma pasada.
+
+⚠️ **Y del contraste salió un fallo VIVO que no estaba en la lista**: el día
+seleccionado del calendario **se borraba al pasar el ratón** —blanco sobre
+#F2F2F2, **1,12:1** en tema claro—, porque el hover sustituía el relleno en vez
+de superponerse y ganaba por especificidad. La prueba de que era un despiste
+está noventa líneas más abajo en el mismo fichero, donde la lista de horas lo
+hace bien y lo explica.
+
+### Lo que queda de estos cuatro
+
+- ⬜ **El blanco sobre el relleno de marca: 3,10:1 en 42 sitios de texto
+  pequeño** —el botón primario, la entrada activa del menú, el avatar—. Es el
+  mismo par de M-58 contado al revés, y ahí no hay arreglo sin mover la
+  identidad: o se oscurece el turquesa de los rellenos, o el texto deja de ser
+  blanco. **Decide Dorel.** El nombre ya está reservado: `--text-on-accent`, que
+  hoy se usa con respaldo y sin estar declarada.
+- ⬜ **El mensaje del asistente cuando un coche tiene mínimo.** Dice «Este
+  vehículo no tiene tarifa para esa duración. Revisa los tramos de precio en su
+  ficha», o sea manda al operador a arreglar unas tarifas que están bien. Pide
+  una clave nueva y **no puede llevar el número**, porque `conflictMessage` se
+  pinta con `| translate` sin parámetros.
+- ⬜ **La chapa «Fallido» en forest y ocean**, a 4,10 y 4,24. Es el rojo de error
+  sobre su tinte, y queda a 0,3 del umbral; pedía un valor por tema y lo dejé
+  fuera para no abrir una cuarta familia de color en la misma pasada.
+- ⬜ **El anillo de foco** sigue en el turquesa de marca, 2,46–3,10 contra el 3:1
+  que pide. Afecta a *todo* lo enfocable y merece su propia vuelta.
+- ⚠️ **Y no comprobé la fila «Alquiler mínimo» de la ficha pública**: al medir, la
+  tabla de datos solo me enseñó cuatro filas de las diez que debería. Puede ser
+  mi selector; no lo perseguí.
+
 ## Estado a 30 de noviembre de 2026 (tarde) — la lista, y lo que Dorel decidió de ella
 
 Pidió la lista de lo que quedaba y decidió sobre ella en el mismo mensaje. Lo que
@@ -989,6 +1043,17 @@ justificante, se regenera y ya sale bien.
 cuando crezcan los datos — y crecen con cada alquiler. Se mide abriendo Informes
 y mirando el número de documentos leídos en la consola de Firebase.
 
+### ✅ M-57 · `minimumRentalDays` no impide nada al reservar — cerrado el 30 de noviembre de 2026
+
+**Decisión de Dorel: «solo informativo sin bloqueo».** Lo que se arregló es que
+el campo no mintiera —su ayuda dice que no rechaza nada **y** qué sí lo impide—,
+más la frase falsa que esto destapó en la ficha pública. El detalle, en el
+«Estado a 30 de noviembre (noche)» de arriba. Lo que sigue abierto es el mensaje
+del asistente, que acusa a unas tarifas correctas.
+
+<details>
+<summary>El planteamiento original</summary>
+
 ### ⬜ M-57 · `minimumRentalDays` no impide nada al reservar
 
 Se rellena en la ficha del coche, la web lo **enseña** («Alquiler mínimo N días»)
@@ -998,12 +1063,25 @@ en la comprobación de disponibilidad. Es decir, un campo que el operador rellen
 creyendo que hace algo. Dos salidas: que bloquee de verdad, o que la ficha diga
 que es informativo.
 
-### ⬜ M-58 · El turquesa de marca como TEXTO se queda en 3,10:1
+</details>
+
+### ✅ M-58 · El turquesa de marca como TEXTO se queda en 3,10:1 — hecho el 30 de noviembre de 2026
+
+Misma variable que M-52: eran el mismo problema. ⚠️ **Y el enunciado se quedaba
+corto por el lado que más superficie tiene**: 3,10:1 es también el blanco sobre
+el relleno de marca, en 42 sitios, y eso no se puede arreglar sin mover la
+identidad — decide Dorel.
+
+<details>
+<summary>El planteamiento original</summary>
+
 
 Hace falta 4,5:1, así que pide un tono propio para texto —el de fondo se queda
 como está—. Es la única pareja de color de toda la aplicación por debajo del
 mínimo, y es anterior a la unificación de temas. Se mide con el recorrido de
 contraste descrito en CLAUDE.md, «Tema y color».
+
+</details>
 
 ### ⬜ M-59 · Los 291 avisos del lint
 
@@ -1228,7 +1306,16 @@ que esta pantalla: el resto ya lo contemplaba. Probado de punta a punta
 desplegando la function a desarrollo: el cobro que decía «Pago no disponible»
 ofrece ahora «Pagar con tarjeta · 50,00 €».
 
-### ⬜ M-52 · La pestaña activa es el texto menos legible de la pantalla
+### ✅ M-52 · La pestaña activa es el texto menos legible — hecho el 30 de noviembre de 2026
+
+Arreglado con , y no era una pestaña: eran **dos idénticas**, una
+tercera sin tinte, **seis chapas de estado que fallaban en los cuatro temas** y
+el hover de una sugerencia que ya lo resolvía a mano. Medido: 2,53 → **4,80** en
+claro. Ver el «Estado a 30 de noviembre (noche)».
+
+<details>
+<summary>El planteamiento original</summary>
+
 
 En **Pagos y tema claro**, la pestaña de filtro seleccionada mide **2,53:1**:
 turquesa de marca sobre un tinte del mismo turquesa al 8 %, que oscurece el
@@ -1241,6 +1328,8 @@ mirando. **No se ha tocado** porque cambiar la tinta de marca es decisión de
 Dorel; el precedente de cómo se resuelve está en `--warning-on`, que existe
 exactamente para esto —cuando un color de marca y su acompañante tienen que
 cambiar juntos según el tema—.
+
+</details>
 
 ### ⬜ M-53 · El tamaño del logo lo decide cada pantalla
 

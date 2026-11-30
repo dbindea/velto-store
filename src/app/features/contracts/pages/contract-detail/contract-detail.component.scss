@@ -68,7 +68,7 @@
 .status-info { background: var(--info-bg); color: var(--info-color); }
 .status-warning { background: var(--warning-bg); color: var(--warning-color); }
 .status-success { background: var(--success-bg); color: var(--success-color); }
-.status-muted { background: var(--text-muted); color: white; }
+.status-muted { background: var(--text-muted); color: var(--muted-on); }
 .status-error { background: var(--error-bg); color: var(--error-color); }
 
 .subtitle {

@@ -304,7 +304,22 @@
   font-size: 0.8125rem;
   cursor: pointer;
 
-  &:hover:not(:disabled) {
+  /**
+   * ⚠️ **El `:not(.is-selected)` es lo que impide que el día elegido se BORRE al
+   * pasar el ratón.** Es un `background` a secas, que sustituye el relleno en
+   * vez de superponerse —la regla de la casa—, y aquí además ganaba por
+   * especificidad y no por orden: con el `:not(:disabled)` este selector mide
+   * (0,4,0) contra los (0,3,0) de `.is-selected`, así que daba igual que lo
+   * elegido estuviera escrito después. El relleno turquesa se cambiaba por el
+   * tinte translúcido y el `color: #fff` sobrevivía: en tema claro, **blanco
+   * sobre #F2F2F2, 1,12:1 — el día seleccionado desaparecía bajo el cursor**.
+   *
+   * ⚠️ **Y la prueba de que es un despiste está noventa líneas más abajo**:
+   * `.picker-hour` hace lo correcto —superponer con `background-image` y
+   * anularlo en `.is-selected`— con el comentario que cita esta misma regla.
+   * Se aplicó a la lista de horas y no a la rejilla de días.
+   */
+  &:hover:not(:disabled):not(.is-selected) {
     background: var(--bg-hover);
   }
 

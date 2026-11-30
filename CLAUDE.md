@@ -821,7 +821,22 @@ huecos y terminar en un tramo abierto** (`maxDays: null`). No es una preferencia
 de forma: es lo único que impide que `findPricingRuleByDays()` conteste `null`.
 ⚠️ Y `minimumRentalDays` **no vale como excusa para no empezar en 1**: se guarda
 en el vehículo y **no lo comprueba nadie** al crear una reserva, así que un
-alquiler de un día entra igual.
+alquiler de un día entra igual. **Decisión de Dorel del 30 de noviembre de 2026:
+se queda informativo, sin bloqueo** — lo que había que arreglar no era el
+comportamiento sino que el campo **no mintiera**, y hoy lo dice su ayuda.
+
+⚠️ **Pero hay un caso en que el mínimo SÍ se exige, por accidente**, y conviene
+conocerlo porque produjo la única frase falsa de la web: si la tabla de tramos
+**empieza en el mínimo** —el Toyota Corolla de desarrollo tiene mínimo 3 y su
+primer tramo arranca en el día 3—, un alquiler más corto no encuentra tarifa y
+las cuatro capas lo paran. O sea que el mínimo se acaba exigiendo **por el
+precio y no por el campo**. Y la ficha pública, que solo tenía una rama para «no
+vino el coche», le decía al cliente que **«esas fechas acaban de ocuparse»**:
+falso, contradicho por la tabla de datos de la misma página, y mandándole a
+probar otros rangos cortos que iban a fallar igual. Hoy distingue las dos causas
+—comprobado en vivo con un rango de un día: «Este coche se alquila a partir de 3
+días»— y la ayuda del formulario explica las dos mitades, porque decir solo «es
+informativo» mentiría a quien ya lo tenga configurado así.
 
 ⚠️ **Y esos errores se pintaban en rojo sin impedir NADA** hasta el 24 de
 septiembre de 2026 —tampoco los que ya existían: solapes, precio 0, rango
@@ -3010,7 +3025,7 @@ manifiesto, no contado a ojo:
 | Qué pasa | Correo | Telegram | Lo manda |
 |---|---|---|---|
 | pre-reserva nueva en la web | sí | **sí**, desde el 30 nov 2026 | `createBookingRequest` |
-| formulario de contacto | sí | no | `createContactRequest` |
+| formulario de contacto | sí | **sí**, desde el 30 nov 2026 (tarde) | `createContactRequest` |
 | el cliente **firma** el contrato | no | **sí**, desde el 30 nov 2026 | `signContract` |
 | la pasarela **aprueba** un cobro | no | sí | `redsysNotificationWebhook` |
 | cobro aprobado **sin fila** que lo reciba | no | **sí**, desde el 30 nov 2026 | `redsysNotificationWebhook` |
@@ -3142,6 +3157,46 @@ devuelve `null`**: sin enlace, con el teléfono a la vista para marcarlo a mano.
 Nueve dígitos se dan por españoles, que es una suposición y está escrita como
 tal; es segura **porque el enlace solo abre el chat**, con el nombre del contacto
 delante.
+
+### El formulario de contacto: el correo era el único aviso, y se tragaba el mensaje
+
+⚠️ **Si ese correo fallaba, lo que la persona escribió desaparecía sin ruido.**
+El `catch` escribía una línea de log, la web contestaba «enviado» con su
+referencia, **nada marcaba el documento**, ese formulario no mandaba Telegram, y
+el barrido de las 9:00 lo borraba a las 24 horas: la consulta existía un día en
+una colección **sin pantalla en el backoffice** y se iba. Decisión de Dorel del
+30 de noviembre de 2026: «para el correo fallido con un Telegram me vale».
+
+⚠️ **Y sale SIEMPRE, no solo cuando el correo falla**, que era la decisión fácil
+y la equivocada por dos motivos:
+
+- **Un aviso que solo se dispara en un fallo es un aviso que nadie ha visto
+  funcionar.** No hay forma de provocar un fallo de Resend a demanda, así que
+  esa rama se habría escrito y no se habría ejecutado nunca — el patrón de fallo
+  que más se repite aquí. Saliendo siempre, se prueba enviando el formulario.
+- **Arregla de paso el otro agujero**: una consulta que entra a las dos de la
+  mañana no sonaba, saliera el correo o no.
+
+⚠️ **`enviarCorreo()` DEVUELVE qué pasó, y eso no es cosmética.** La falta de
+clave sale por un `return` y no por una excepción, así que «no saltó el `catch`»
+nunca significó «el correo salió»: con el `Promise<void>` de antes, el aviso
+habría dicho «correo enviado» justo el día que el secret no estuviera montado.
+Hoy contesta `'enviado' | 'sin-clave' | 'fallo'` y el mensaje solo escribe una
+línea cuando **no** salió.
+
+⚠️ **El Telegram va DETRÁS del correo aquí, al revés que en
+`createBookingRequest`.** Es que este aviso **dice si el correo salió**, así que
+no puede salir antes de saberlo. Lo que sostenía el orden en su hermana era lo
+que iba detrás —el PDF del presupuesto, el correo al cliente, dos escrituras
+más—; aquí detrás solo está la respuesta al visitante, y el documento ya está
+escrito. Con 12 s del correo y 4 s del aviso, el peor caso son ~16 s de los 60
+del presupuesto.
+
+⚠️ **Lleva el contenido DENTRO y no un enlace**, al revés que los otros cuatro
+avisos: no hay pantalla de consultas, así que un enlace llevaría al panel. Y el
+documento se borra a las 24 h, así que pasado ese plazo **este mensaje es el
+único sitio donde queda lo que esa persona escribió** — exactamente lo que ya
+pasaba con el correo, así que no abre un caso nuevo de privacidad.
 
 ⚠️ **Y los avisos de Telegram llevan `(DEV)` fuera de producción**, aplicado en
 `avisarPorTelegram()` — donde se **envía**, igual que `asuntoDeCorreo()`. Hoy
@@ -5069,6 +5124,22 @@ general: **una comprobación con ratón no dice nada del caso táctil** cuando l
 que se está probando es quién abre un control nativo. Es la misma frontera que
 ya obligó a poner un media query al `@supports` de los `select`.
 
+⚠️ **Y el día SELECCIONADO se borraba al pasar el ratón.** `.picker-day:hover`
+era un `background` a secas —que **sustituye** el relleno en vez de
+superponerse— y encima ganaba **por especificidad y no por orden**: con su
+`:not(:disabled)` mide (0,4,0) contra los (0,3,0) de `.is-selected`, así que da
+igual que lo elegido esté escrito después. El relleno turquesa se cambiaba por
+el tinte translúcido y el `color: #fff` sobrevivía: en tema claro, **blanco
+sobre #F2F2F2, 1,12:1 — el día elegido desaparecía bajo el cursor**. Lo arregla
+un `:not(.is-selected)`, y está comprobado con el ratón encima de verdad y con
+su control: reinyectando el selector de antes, el fondo vuelve a
+`rgba(0,0,0,0.05)`.
+
+⚠️ **La prueba de que era un despiste está noventa líneas más abajo en el mismo
+fichero**: `.picker-hour` lo hace bien —superpone con `background-image` y lo
+anula en `.is-selected`— con un comentario que cita esta misma regla. Se aplicó
+a la lista de horas y no a la rejilla de días.
+
 ⚠️ **El desplazamiento del aspa sigue a QUIÉN pinta el calendario, no al tipo
 del campo.** La aplicación solo dibuja el suyo en escritorio; con el dedo manda
 el del navegador, que vive **al final de la caja de contenido** — o sea que el
@@ -5893,6 +5964,58 @@ el viejo. `getComputedStyle()` es la única respuesta que vale — y cuando no
 cuadra, lo que hay que mirar es el `selectorText` de la regla que gana,
 recorriendo `document.styleSheets`: ahí se lee el selector **ya compilado**, con
 sus atributos, que es lo que de verdad se está contando.
+
+#### Y al revés: cuando el color de marca es la TINTA, `--accent-strong`
+
+⚠️ **El turquesa de marca como texto no llegaba al 4,5:1 en NINGUNA de sus
+parejas**, y eso incluía la pestaña de filtro seleccionada —2,53:1 en claro, o
+sea el texto menos legible de la pantalla siendo el que dice qué estás
+mirando— y las chapas de estado, que fallaban en **los cuatro temas** porque
+componen el tinte de marca sobre la tarjeta. Medido en el navegador con el
+recorrido de contraste, no a ojo.
+
+El patrón no hubo que inventarlo: es `--icon-header` generalizado —ya resolvía lo
+mismo en la banda de cabecera, con sus números escritos— y **el nombre lo había
+reservado el propio repositorio**, en el comentario del hover de
+`.skip-suggestion`: «si algún día nace un `--accent-strong`, este es su sitio».
+Nació el 30 de noviembre de 2026, y ese arreglo a mano —con su
+`:host-context(.dark)`— se sustituyó por la variable.
+
+| | claro | los tres oscuros |
+|---|---|---|
+| `--accent-color` (relleno, **no se toca**) | `--teal-500` | `--teal-500` |
+| `--accent-strong` (tinta) | `--teal-700` | `--teal-400` |
+
+Medido después del cambio, en las cuatro: la pestaña activa pasa de **2,53 → 4,80**
+en claro, 4,91 → 5,86 en dark, 4,26 → 5,09 en forest y 4,47 → 5,34 en ocean. En
+la pantalla de Pagos, los fallos de contraste del tema claro bajaron de **28 a 4**.
+
+⚠️ **Y los cuatro que quedan son el MISMO par contado al revés: blanco sobre el
+relleno de marca, 3,10:1.** Está en 42 sitios de texto pequeño —el botón
+primario, la entrada activa del menú, el avatar— y ahí no hay arreglo sin mover
+la identidad: o se oscurece el turquesa de los rellenos, o el texto deja de ser
+blanco. **Es decisión de Dorel y está sin tomar**; el nombre ya está reservado
+por el otro lado, `--text-on-accent`, que hoy se usa con respaldo en
+`booking-requests.component.scss` **sin estar declarada en ninguna parte**.
+
+⚠️ **Lo que NO se toca es el turquesa como relleno**: 43 fondos, el
+`::selection`, el día elegido del calendario. Ahí está la marca.
+
+⚠️ **Y hay que medir DESPUÉS de la transición.** `.tab` lleva
+`transition: all 0.2s`, así que leer el color en el frame siguiente al cambio de
+tema da un valor **a mitad de la interpolación**: salieron 3,59 y 3,96 donde hay
+5,86 y 5,09. Dos `requestAnimationFrame` no bastan; hacen falta ~450 ms.
+
+⚠️ **Y dos parejas más, que no son de marca y se arreglaron en la misma pasada**
+porque el recorrido las enseñó: las chapas de «Pagado» y «Pendiente» en claro
+estaban a **4,36 y 4,41** —24 elementos a una décima del umbral, porque el verde
+y el ámbar se calcularon contra la tarjeta y la chapa los compone sobre su propio
+tinte—, y la chapa «Cancelado» era **blanco sobre gris claro en los tres temas
+oscuros, 2,34:1**: el peor par de la aplicación. Esa última es la lección de
+`--warning-on` por tercera vez —`--text-muted` **se invierte con el tema**, así
+que `background: var(--text-muted); color: white` acierta en claro y falla en
+oscuro— y se resolvió igual, con `--muted-on`, en los **17** sitios que lo
+escribían a mano.
 
 ⚠️ **Cuando un color de marca es el FONDO, su acompañante también es variable.**
 `--warning-on` existe porque el ámbar cambia de tema —#9A6700 en claro, #F0B429

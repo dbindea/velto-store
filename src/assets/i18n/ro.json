@@ -1638,6 +1638,7 @@
       "maxDays": "Până la",
       "minDays": "De la",
       "minimumRentalDays": "Minim zile închiriere",
+      "minimumRentalDaysHint": "Nu respinge o rezervare mai scurtă: se afișează doar pe site. Pentru ca o închiriere mai scurtă să nu poată fi vândută, începe tabelul de intervale din acea zi.",
       "notAllowed": "Nu",
       "priceFrom": "De la",
       "pricePerDay": "€/zi",

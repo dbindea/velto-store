@@ -4,7 +4,13 @@
 > visto nada de lo anterior**: dice dónde estamos, qué NO tocar, y cómo entra el
 > trabajo a partir de ahora.
 >
-> **Orden de lectura:** **§ 2 novemvicies**, que es lo último que pasó (30 de
+> **Orden de lectura:** **§ 2 tricies**, que es lo último que pasó (30 de
+> noviembre por la noche: cuatro encargos más de la lista — el **Telegram del
+> formulario de contacto**, que sale siempre y dice si el correo salió;
+> **M-57** informativo, que destapó una **frase falsa en la ficha pública**;
+> **N-41** medido y dejado listo para que lo haga él; y el **contraste**, donde
+> apareció un fallo vivo: el día elegido del calendario se borraba al pasar el
+> ratón); después **§ 2 novemvicies** (30 de
 > noviembre por la tarde: Dorel pidió la lista de lo que queda y decidió sobre
 > ella — se hicieron **M-65** (el contrato sustituido pisaba **tres** ficheros, no
 > uno, y la copia tenía que ir doscientas líneas antes de donde parecía), los
@@ -69,6 +75,13 @@
 > Storage—, así que el fichero del repositorio y las reglas desplegadas difieren
 > solo en eso. Entra con el siguiente despliegue de reglas que haya por otro
 > motivo.
+>
+> ⚠️ **Y de la tercera parte queda FRONTEND por publicar en producción**, que es
+> la diferencia con todo lo anterior del día: el contraste, la ayuda del campo y
+> la frase de la ficha pública son `src/` y `web/`, así que **entran con el merge
+> a `master`** —lo publica el CI— y no con un despliegue de functions. En
+> desarrollo están los dos sitios publicados y medidos. De functions solo cambió
+> `createContactRequest`, y está en los dos entornos.
 >
 > `develop` lleva el commit `9f1595e`; **`master` está en `fb0a17b`** —el de la
 > entrega a crédito, del 27 de noviembre— y el merge es de Dorel. Son **cuatro**
@@ -3455,6 +3468,46 @@ preexistente; lo que hay que decidir es qué se escribe cuando el aviso falla.
 3. **`gcloud` necesita `--account=veltorent@gmail.com`**: la cuenta activa en esta
    máquina es otra, y sin la bandera contesta «does not have permission», que se
    lee como un problema de permisos del bucket y no de quién pregunta.
+
+## 2 tricies. El 30 de noviembre, tercera parte — cuatro encargos más de la lista
+
+Dorel decidió sobre la lista otra vez: el correo de contacto con un Telegram, el
+mínimo de alquiler informativo, el DMARC «indícame qué hacer» y el contraste a mi
+criterio con el hover mirado. Lo que hay que saber:
+
+- **El aviso del formulario de contacto sale SIEMPRE**, no solo cuando el correo
+  falla. Un aviso que solo se dispara en un fallo es uno que nadie ha visto
+  funcionar —no se puede provocar un fallo de Resend a demanda—, y así se tapa de
+  paso que una consulta de madrugada no sonaba. ⚠️ Y `enviarCorreo()` **devuelve**
+  qué pasó: la falta de clave salía por un `return`, así que «no saltó el
+  `catch`» nunca significó «el correo salió».
+- **M-57 tenía la premisa a medias**, y eso era lo importante: cuando la tabla de
+  tramos empieza en el mínimo, el mínimo **sí** se exige —por el precio, no por el
+  campo— y la ficha pública le decía al cliente que «esas fechas acaban de
+  ocuparse». Falso, y contradicho por la tabla de datos de su propia página.
+- **N-41 está medido y es suyo.** Los dos dominios tienen la DKIM de Resend
+  publicada y el SPF solo cubre el reenvío, así que el correo de la aplicación
+  pasa DMARC **por DKIM** — la condición que hace seguro endurecer. Y el primer
+  paso del documento ya estaba hecho. Ver [dmarc.md](dmarc.md) § 2.
+- **Del contraste salió un fallo VIVO**: el día seleccionado del calendario se
+  borraba al pasar el ratón, 1,12:1 en claro. El hover sustituía el relleno en vez
+  de superponerse **y ganaba por especificidad**, así que daba igual el orden.
+
+⚠️ **Dos cosas de método que costaron un intento cada una:**
+
+1. **Un contraste se mide DESPUÉS de la transición.** `.tab` lleva
+   `transition: all 0.2s`: leer el color en el frame siguiente al cambio de tema
+   da un valor a mitad de la interpolación —salieron 3,59 y 3,96 donde hay 5,86 y
+   5,09—. Hacen falta ~450 ms, no dos `requestAnimationFrame`.
+2. **Y el tema se cambia donde lo cambia la aplicación.** Leer
+   `--accent-strong` en `documentElement` contestaba el valor nuevo mientras el
+   `color` del elemento seguía en el viejo: la variable se resolvía y el estilo no
+   se había recalculado. Lo que vale es esperar y volver a leer.
+
+⚠️ **Y lo que queda de estos cuatro está en
+[mejoras-pendientes.md](mejoras-pendientes.md)**, con una decisión suya dentro:
+el **blanco sobre el relleno de marca** sigue en 3,10:1 en 42 sitios, y arreglarlo
+es mover la identidad.
 
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
 

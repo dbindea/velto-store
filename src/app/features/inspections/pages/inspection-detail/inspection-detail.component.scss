@@ -64,7 +64,7 @@
 
 .status-draft { background: var(--info-bg); color: var(--info-color); }
 .status-completed { background: var(--success-bg); color: var(--success-color); }
-.status-cancelled { background: var(--text-muted); color: white; }
+.status-cancelled { background: var(--text-muted); color: var(--muted-on); }
 
 .badge-count {
   display: inline-block;

@@ -367,7 +367,7 @@ textarea.form-control { resize: vertical; min-height: 50px; }
   &--camera {
     background: var(--accent-bg);
     border-color: var(--accent-color);
-    color: var(--accent-color);
+    color: var(--accent-strong);
   }
 
   @media (min-width: 1024px) {

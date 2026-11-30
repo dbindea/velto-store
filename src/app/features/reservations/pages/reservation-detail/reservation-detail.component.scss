@@ -357,7 +357,7 @@ app-reservation-timeline {
   margin-top: 0.75rem;
   padding: 0.25rem 0.75rem;
   background: var(--accent-bg);
-  color: var(--accent-color);
+  color: var(--accent-strong);
   border: 1px solid var(--accent-color);
   border-radius: 999px;
   font-size: 0.8rem;
@@ -457,7 +457,7 @@ app-reservation-timeline {
 .status-info { background: var(--info-bg); color: var(--info-color); }
 .status-warning { background: var(--warning-bg); color: var(--warning-color); }
 .status-success { background: var(--success-bg); color: var(--success-color); }
-.status-muted { background: var(--text-muted); color: white; }
+.status-muted { background: var(--text-muted); color: var(--muted-on); }
 .status-error { background: var(--error-bg); color: var(--error-color); }
 
 // Fallback badge, shown while no contract document exists yet.
@@ -633,9 +633,9 @@ app-reservation-timeline {
 // Status Colors
 .status-reserved { background: var(--info-bg); color: var(--info-color); }
 .status-confirmed { background: var(--success-bg); color: var(--success-color); }
-.status-delivered { background: var(--accent-bg); color: var(--accent-color); }
-.status-returned { background: var(--text-muted); color: white; }
-.status-closed { background: var(--text-muted); color: white; }
+.status-delivered { background: var(--accent-bg); color: var(--accent-strong); }
+.status-returned { background: var(--text-muted); color: var(--muted-on); }
+.status-closed { background: var(--text-muted); color: var(--muted-on); }
 .status-cancelled { background: var(--error-bg); color: var(--error-color); }
 
 // Modal (cancel)
@@ -840,7 +840,7 @@ app-reservation-timeline {
 
 .status-completed { background: var(--success-bg); color: var(--success-color); }
 .status-draft { background: var(--info-bg); color: var(--info-color); }
-.status-cancelled { background: var(--text-muted); color: white; }
+.status-cancelled { background: var(--text-muted); color: var(--muted-on); }
 
 .inspection-empty {
   margin: 0;
@@ -1481,28 +1481,18 @@ app-reservation-timeline {
      claro sobre oscuro. El borde se queda con `--accent-color` siempre — no es
      texto y no tiene umbral de lectura.
 
-     ⚠️ `--teal-700` es un paso de la paleta y no un token semántico, porque no
-     hay ningún accent semántico más oscuro que `--accent-hover`. Hay precedente
-     (`calendar.component.scss` usa `--teal-500`), y si algún día nace un
-     `--accent-strong`, este es su sitio. */
+     ✅ **Y aquí ponía «si algún día nace un `--accent-strong`, este es su
+     sitio». Nació el 30 de noviembre de 2026**, con estos mismos números detrás:
+     el turquesa de marca como tinta no llegaba al 4,5 en ninguna de sus parejas,
+     ni aquí ni en las dos pestañas de filtro ni en las seis chapas de estado. La
+     variable vive en `styles.scss` con su valor en cada tema, así que este hover
+     ya no necesita el par a mano **ni el `:host-context(.dark)`** que hacía
+     falta para corregirlo — con él se fue también la trampa que ese comentario
+     documentaba. El borde se queda con `--accent-color` siempre: no es texto y
+     no tiene umbral de lectura. */
   &:hover {
     border-color: var(--accent-color);
-    color: var(--teal-700);
-
-    /* ⚠️ **`:host-context(.dark)` y NO `.dark &`**, y la diferencia no es de
-       estilo: con `.dark &` el compilador de Angular estampa el atributo de
-       encapsulación **también en el `.dark`** y sale
-       `.dark[_ngcontent-xxx] .skip-suggestion[_ngcontent-xxx]:hover`, que exige
-       ese atributo en el `<html>` — donde nunca va a estar. O sea una regla que
-       **no puede casar nunca**, escrita, compilada y muerta. Se vio leyendo el
-       `selectorText` ya compilado, no el SCSS.
-
-       Cubre los tres temas oscuros de una vez, porque `forest` y `ocean` llevan
-       `.dark` además de su clase. ⚠️ Y `login.component.scss` tiene el mismo
-       `.dark &`: si algo se ve raro allí en oscuro, es esto. */
-    :host-context(.dark) & {
-      color: var(--accent-color);
-    }
+    color: var(--accent-strong);
   }
 }
 

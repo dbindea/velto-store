@@ -184,7 +184,7 @@
 }
 
 .trust-new { background: var(--info-bg); color: var(--info-color); }
-.trust-known { background: var(--accent-bg); color: var(--accent-color); }
+.trust-known { background: var(--accent-bg); color: var(--accent-strong); }
 .trust-regular { background: var(--success-bg); color: var(--success-color); }
 .trust-risk { background: var(--warning-bg); color: var(--warning-color); }
 .trust-blocked { background: var(--error-bg); color: var(--error-color); }
@@ -247,10 +247,17 @@
     background: var(--bg-hover);
   }
 
+  /* Misma pestaña que la de Pagos, hasta la última línea — su nota larga está
+     allí: el turquesa de marca sobre su propio tinte daba 2,53:1 en claro, y su
+     hover estaba escrito y muerto por un empate de especificidad. */
   &.active {
-    color: var(--accent-color);
+    color: var(--accent-strong);
     background: var(--accent-bg);
     border-color: var(--accent-color);
+
+    &:hover {
+      background-image: linear-gradient(var(--accent-bg), var(--accent-bg));
+    }
   }
 
   i {
@@ -511,7 +518,7 @@
   .plate-mini {
     padding: 0.125rem 0.375rem;
     background: var(--accent-bg);
-    color: var(--accent-color);
+    color: var(--accent-strong);
     border-radius: 3px;
     font-size: 0.7rem;
     font-weight: 600;
@@ -592,9 +599,9 @@
 
 .status-reserved { background: var(--info-bg); color: var(--info-color); }
 .status-confirmed { background: var(--success-bg); color: var(--success-color); }
-.status-delivered { background: var(--accent-bg); color: var(--accent-color); }
-.status-returned { background: var(--text-muted); color: white; }
-.status-closed { background: var(--text-muted); color: white; }
+.status-delivered { background: var(--accent-bg); color: var(--accent-strong); }
+.status-returned { background: var(--text-muted); color: var(--muted-on); }
+.status-closed { background: var(--text-muted); color: var(--muted-on); }
 .status-cancelled { background: var(--error-bg); color: var(--error-color); }
 
 .payment-pending { background: var(--warning-bg); color: var(--warning-color); }
@@ -783,6 +790,6 @@
   .status-partial { background: var(--warning-bg); color: var(--warning-color); }
   .status-paid { background: var(--success-bg); color: var(--success-color); }
   .status-failed { background: var(--error-bg); color: var(--error-color); }
-  .status-cancelled { background: var(--text-muted); color: white; }
+  .status-cancelled { background: var(--text-muted); color: var(--muted-on); }
   .status-refunded { background: var(--info-bg); color: var(--info-color); }
 }

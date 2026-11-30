@@ -262,7 +262,7 @@
 
     .acriss-code {
       background: var(--accent-light);
-      color: var(--accent-color);
+      color: var(--accent-strong);
       padding: 0.25rem 0.625rem;
       border-radius: 6px;
       font-size: 0.8rem;
@@ -343,7 +343,7 @@
 
   &:hover {
     background: var(--accent-light);
-    color: var(--accent-color);
+    color: var(--accent-strong);
     border-color: var(--accent-color);
   }
 

@@ -101,10 +101,33 @@
     background: var(--bg-hover);
   }
 
+  /**
+   * ⚠️ **La pestaña activa era el texto menos legible de la pantalla**, que es
+   * justo al revés de lo que tiene que ser: es la que dice qué estás mirando.
+   * El turquesa de marca sobre su propio tinte daba **2,53:1** en claro —el
+   * tinte oscurece el fondo y empeora el contraste en vez de mejorarlo— y
+   * 4,26/4,47 en forest y ocean, también por debajo. Con `--accent-strong`:
+   * 4,80 en claro y 6,41/6,73 en los dos oscuros.
+   *
+   * El relleno y el borde se quedan en el turquesa de marca: ahí no hay nada que
+   * leer.
+   */
   &.active {
-    color: var(--accent-color);
+    color: var(--accent-strong);
     background: var(--accent-bg);
     border-color: var(--accent-color);
+
+    /**
+     * ⚠️ **Y su hover estaba escrito y MUERTO.** `.tab:hover` y `.tab.active`
+     * miden las dos (0,3,0), así que manda el orden y gana `.active` por estar
+     * después: la pestaña seleccionada no daba ninguna realimentación al pasar
+     * el ratón. Se superpone el tinte en vez de sustituirlo —`background` a
+     * secas borraría el relleno, que es la regla de la casa— y así el 8 % pasa
+     * a un 15 % que sí se ve.
+     */
+    &:hover {
+      background-image: linear-gradient(var(--accent-bg), var(--accent-bg));
+    }
   }
 }
 
@@ -386,7 +409,7 @@
 .status-paid { background: var(--success-bg); color: var(--success-color); }
 .status-partial { background: var(--warning-bg); color: var(--warning-color); }
 .status-failed { background: var(--error-bg); color: var(--error-color); }
-.status-cancelled { background: var(--text-muted); color: white; }
+.status-cancelled { background: var(--text-muted); color: var(--muted-on); }
 .status-refunded { background: var(--info-bg); color: var(--info-color); }
 
 .method {

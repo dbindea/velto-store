@@ -202,6 +202,43 @@
    */
   --text-header: var(--gray-700);
   --icon-header: var(--teal-700);
+  /**
+   * El turquesa de marca cuando es TINTA y no relleno.
+   *
+   * ⚠️ **Es `--icon-header` generalizado**, y el patrón no hay que inventarlo:
+   * la nota de arriba ya midió que el turquesa de marca como icono se queda en
+   * 2,24:1 sobre la banda clara y que el teal 700 lo sube a 4,24 «siendo el
+   * mismo color a ojo». Lo que faltaba era aplicarlo fuera de la cabecera.
+   *
+   * ⚠️ **Y el nombre lo eligió el propio repositorio antes que yo.** El hover de
+   * `.skip-suggestion` se encontró con esto, lo midió y lo resolvió a mano con
+   * un `:host-context(.dark)`, dejando escrito: «si algún día nace un
+   * `--accent-strong`, este es su sitio». Ha nacido, y ese arreglo manual ya se
+   * ha sustituido por la variable.
+   *
+   * Medido en el navegador, que es lo único que vale. El turquesa de marca como
+   * texto pequeño **no llegaba al 4,5:1 en ninguna de sus parejas**:
+   *
+   * | sobre | antes | con esta variable |
+   * |---|---|---|
+   * | la tarjeta, claro | 3,10 | **5,87** |
+   * | la pestaña activa, claro | 2,53 | **4,80** |
+   * | la chapa «Entregado», claro | 2,86 | **5,41** |
+   * | la chapa «Entregado», forest | 3,76 | **5,65** |
+   * | la chapa «Entregado», ocean | 3,63 | **5,46** |
+   *
+   * ⚠️ **En los tres oscuros sube un escalón, y no es por gusto**: ahí el
+   * problema no son las pestañas sino las **chapas**, que componen el tinte de
+   * marca sobre la tarjeta y fallan en los cuatro temas. Dejando los oscuros en
+   * el turquesa de siempre, el arreglo quedaría a medias justo en los temas que
+   * se usan. El escalón es el que ya usa el kit de la web pública en oscuro, así
+   * que el backoffice y el escaparate acaban diciendo lo mismo.
+   *
+   * ⚠️ **Lo que NO se toca es el turquesa como RELLENO**: 43 fondos, el botón
+   * primario, el `::selection`, la entrada activa del menú y el día elegido del
+   * calendario. Ahí está la identidad y moverlo cambiaría la marca.
+   */
+  --accent-strong: var(--teal-700);
   /* ⚠️ **Es un TINTE, no una superficie**: translúcido a propósito, para
      componerse sobre lo que haya debajo. Escrito como `background:` a secas
      **borra** la superficie del elemento y deja ver la página a través — con la
@@ -290,10 +327,39 @@
   // rendered with no background and warnings inherited body text colour.
   // Declaring them here fixes every one of those call sites at once.
   // ---------------------------------------------------------------------
-  --success-color: #1E7F4F;
+  /**
+   * ⚠️ **Un escalón más oscuros que su valor de rampa, y es por 0,1.** Medido en
+   * el navegador sobre la chapa de verdad —no sobre la tarjeta—: el verde daba
+   * **4,36:1** en «Pagado» y el ámbar **4,41:1** en «Pendiente», las dos por
+   * debajo del 4,5 que pide un texto de 11,2 px. Eran 24 de las 28 parejas que
+   * fallaban en el tema claro, y con este escalón pasan las 24.
+   *
+   * Es la misma trampa que ya documentan `--border-input` y la banda de
+   * cabecera: **el valor se calculó contra la tarjeta y la chapa lo compone
+   * sobre su propio tinte**, que oscurece el fondo y come contraste. Un tinte
+   * translúcido solo es correcto sobre la superficie para la que se calculó.
+   *
+   * Los tres temas oscuros no se tocan: allí las mismas chapas pasan de sobra.
+   */
+  --success-color: #176B41;
   --success-bg: #E1F4EA;
-  --warning-color: #9A6700;
+  --warning-color: #845800;
   --warning-bg: #FFF3D6;
+  /**
+   * La tinta que acompaña al gris apagado cuando el gris es el RELLENO — la
+   * chapa «Cancelado», en siete pantallas.
+   *
+   * ⚠️ **Es la lección de `--warning-on` por tercera vez, y aquí costaba 2,34:1.**
+   * `--text-muted` es un gris que **se invierte con el tema**: oscuro sobre el
+   * claro (#5F686B) y claro sobre los oscuros (#A2ABAE). Siete sitios escriben
+   * `background: var(--text-muted); color: white`, que en claro da 4,90:1 y en
+   * los tres temas oscuros deja **blanco sobre gris claro**: el peor par de toda
+   * la aplicación, y justo en la chapa que dice que algo está cancelado.
+   *
+   * Escrito a mano no se puede acertar en los dos: cualquier copia de la regla
+   * se queda con el par de un tema. Por eso es una variable.
+   */
+  --muted-on: #FFFFFF;
   /* El color que acompaña al ámbar cuando el ámbar es el FONDO (un botón
      `.btn-warning`), y por eso es una variable y no un literal: el ámbar claro
      (#9A6700) pide texto blanco —4,83:1— y el oscuro (#F0B429) lo pide negro
@@ -351,6 +417,10 @@
   --bg-header: #22322F;
   --text-header: var(--text-muted);
   --icon-header: var(--accent-color);
+  /* Un escalón más claro que el turquesa de marca: aquí la tinta se apoya en
+     superficies oscuras y en el tinte de marca de las chapas, que con el verde
+     de siempre se queda por debajo del 4,5:1. Ver la nota larga en `:root`. */
+  --accent-strong: var(--teal-400);
   /* 7 %, no 4 %: ver la nota larga de `:root`. El porcentaje sube respecto al
      claro para que el salto en NIVELES sRGB sea el mismo (Δ 16 contra Δ 13), que
      es lo que el ojo sigue; por razón de contraste saldría al revés. */
@@ -370,6 +440,9 @@
   --success-bg: rgba(76, 195, 138, 0.14);
   --warning-color: #F0B429;
   --warning-bg: rgba(240, 180, 41, 0.14);
+  /* Ver `--muted-on` en `:root`: en oscuro el gris apagado es CLARO, así que la
+     chapa que lo usa de relleno pide tinta oscura. */
+  --muted-on: #14181A;
   --warning-on: #1A1400;
   --error-color: #F26B62;
   --error-bg: rgba(242, 107, 98, 0.14);
@@ -402,6 +475,10 @@
   --bg-header: #283A36;
   --text-header: var(--text-muted);
   --icon-header: var(--accent-color);
+  /* Un escalón más claro que el turquesa de marca: aquí la tinta se apoya en
+     superficies oscuras y en el tinte de marca de las chapas, que con el verde
+     de siempre se queda por debajo del 4,5:1. Ver la nota larga en `:root`. */
+  --accent-strong: var(--teal-400);
   --border-color: #2E3B38;
   --border-light: #253330;
   --border-strong: #3D4C48;
@@ -436,6 +513,10 @@
   --bg-header: #2A3A4E;
   --text-header: var(--text-muted);
   --icon-header: var(--accent-color);
+  /* Un escalón más claro que el turquesa de marca: aquí la tinta se apoya en
+     superficies oscuras y en el tinte de marca de las chapas, que con el verde
+     de siempre se queda por debajo del 4,5:1. Ver la nota larga en `:root`. */
+  --accent-strong: var(--teal-400);
   --border-color: #334155;
   --border-light: #1E293B;
   --border-strong: #475569;

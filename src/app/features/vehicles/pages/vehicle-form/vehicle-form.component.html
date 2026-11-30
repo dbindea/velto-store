@@ -617,6 +617,16 @@
                   min="1"
                   class="form-control"
                 />
+                <!--
+                  ⚠️ Este campo NO rechaza nada: se enseña en la web y nadie lo
+                  comprueba al crear una reserva. La ayuda lo dice, y dice además
+                  qué SÍ lo impide — que la tabla de tramos empiece en ese día.
+                  Sin la segunda frase, la primera mentiría a quien ya lo tenga
+                  configurado así: ahí el mínimo se está exigiendo de verdad.
+                -->
+                <small class="field-hint">{{
+                  'vehicles.pricing.minimumRentalDaysHint' | translate
+                }}</small>
               </div>
             </div>
             <div class="form-group">

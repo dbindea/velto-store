@@ -847,9 +847,23 @@ const { resumen = '', cocheId = '' } = Astro.props;
              * eligieron las fechas, alguien ha reservado. Se dice, y se deja
              * el calendario tal cual para elegir otras — que es lo que se
              * hace para cambiarlas desde que no hay botón de quitar.
+             *
+             * ⚠️ **Pero había una SEGUNDA causa y este texto la contaba mal.**
+             * Un coche cuya tabla de tramos empieza en su alquiler mínimo no
+             * tiene tarifa para un rango más corto, así que el backend no lo
+             * devuelve — y entonces esta frase afirmaba que las fechas «acaban
+             * de ocuparse», que es falso, **contradice la tabla de tres líneas
+             * más arriba de esta misma página** («Alquiler mínimo · 3 días») y
+             * manda a probar otras fechas cuando cualquier otro rango corto va
+             * a fallar igual. El dato está aquí mismo, así que distinguirlo no
+             * cuesta una llamada.
              */
+            const corto = v.minimumRentalDays && dias < v.minimumRentalDays;
+            const aviso = corto
+              ? `Este coche se alquila a partir de ${v.minimumRentalDays} días. Marca un rango más largo.`
+              : 'Esas fechas acaban de ocuparse. Marca otras en el calendario.';
             accion.innerHTML = `${cabecera}
-              <p class="accion__aviso">Esas fechas acaban de ocuparse. Marca otras en el calendario.</p>`;
+              <p class="accion__aviso">${aviso}</p>`;
             return;
           }
 

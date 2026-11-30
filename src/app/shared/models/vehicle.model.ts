@@ -148,6 +148,27 @@ export interface Vehicle {
   insurerName?: string;
   insurancePolicy?: string;
   roadsideAssistancePhone?: string;
+  /**
+   * El alquiler mínimo que se anuncia de este coche.
+   *
+   * ⚠️ **NO rechaza nada por sí mismo, y es deliberado desde el 30 de noviembre
+   * de 2026.** Se imprime en la ficha pública («Alquiler mínimo · 3 días») y
+   * **nadie lo comprueba al crear una reserva**: no aparece en
+   * `reservation.service.ts` ni en la comprobación de disponibilidad. Decisión
+   * de Dorel: se queda informativo.
+   *
+   * ⚠️ **Lo que SÍ impide vender un alquiler más corto es la tabla de tramos.**
+   * Si la primera regla de `pricingRules` empieza en el día 3,
+   * `findPricingRuleByDays()` no encuentra tarifa para 1 ó 2 días y las cuatro
+   * capas lo paran —el buscador marca el coche no disponible, la creación y el
+   * recálculo lanzan, y la web pública ni lo ofrece—. O sea que el mínimo se
+   * acaba exigiendo **por el precio y no por este campo**, y solo en los coches
+   * configurados así.
+   *
+   * La consecuencia que hay que conocer antes de tocarlo: con la tabla
+   * empezando en el día 1, este número no hace nada en absoluto. La ayuda del
+   * formulario dice las dos cosas.
+   */
   minimumRentalDays?: number;
   manualPriceAllowed?: boolean;
   publicEnabled: boolean;
@@ -307,6 +328,7 @@ export interface VehicleFormData {
   insurerName?: string;
   insurancePolicy?: string;
   roadsideAssistancePhone?: string;
+  /** Informativo: ver la nota en `Vehicle`. Lo que bloquea es la tabla de tramos. */
   minimumRentalDays?: number;
   manualPriceAllowed?: boolean;
   /**

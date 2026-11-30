@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   mensajeCobro,
   mensajeCobroHuerfano,
+  mensajeContacto,
   mensajeContratoFirmado,
   mensajeSolicitud,
   textoDeEntorno
@@ -365,5 +366,105 @@ describe('la marca del entorno', () => {
     expect(textoDeEntorno('x').startsWith('(DEV)')).toBe(true);
     delete process.env.GCLOUD_PROJECT;
     expect(textoDeEntorno('x').startsWith('(DEV)')).toBe(true);
+  });
+});
+
+describe('mensajeContacto — la consulta del formulario de la web', () => {
+  const base = {
+    referencia: 'C-ABC234',
+    motivo: 'Quiere alquilar',
+    nombre: 'Juan García',
+    telefono: '34623766181',
+    correoSalio: 'enviado' as const
+  };
+
+  it('lleva el motivo, la referencia, el nombre y el teléfono', () => {
+    const m = mensajeContacto(base);
+    expect(m).toContain('📨 <b>Nueva consulta de la web</b>');
+    expect(m).toContain('Quiere alquilar');
+    expect(m).toContain('<code>C-ABC234</code>');
+    expect(m).toContain('<b>Juan García</b>');
+    // El teléfono formateado y en <code>: en Telegram se copia tocándolo.
+    expect(m).toContain('<code>+34 623 766 181</code>');
+  });
+
+  it('abre WhatsApp, que es la única acción posible', () => {
+    // No hay pantalla de consultas en el backoffice, así que no hay ficha a la
+    // que ir: contestar es todo lo que se puede hacer con este aviso.
+    expect(mensajeContacto(base)).toContain('https://wa.me/34623766181');
+  });
+
+  /**
+   * ⚠️ **La razón de ser del aviso**: si el correo no salió, este mensaje es el
+   * ÚNICO sitio donde queda la consulta — el documento se borra a las 24 h y esa
+   * colección no tiene pantalla.
+   */
+  it('cuando el correo NO salió, lo dice', () => {
+    const m = mensajeContacto({ ...base, correoSalio: 'fallo' });
+    expect(m).toContain('⚠️ <b>El correo NO salió.</b>');
+    expect(m).toContain('se borra a las 24 h');
+  });
+
+  it('y distingue el entorno sin configurar de un envío que falló', () => {
+    // Las dos cosas significan «no está en el buzón», pero lo que hay que
+    // arreglar es distinto.
+    expect(mensajeContacto({ ...base, correoSalio: 'sin-clave' })).toContain(
+      'no tiene Resend configurado'
+    );
+  });
+
+  it('con el correo enviado NO dice nada de correos', () => {
+    // El control del test de arriba: sin esto, pasaría igual con la línea
+    // puesta siempre.
+    const m = mensajeContacto(base);
+    expect(m).not.toContain('NO salió');
+    expect(m).not.toContain('correo');
+  });
+
+  it('pinta las filas de su rama tal y como se las dan', () => {
+    const m = mensajeContacto({
+      ...base,
+      filas: ['Cuánto tiempo: 4 a 7 días', 'Qué coche busca: una furgoneta'],
+      correo: 'juan@correo.com'
+    });
+    expect(m).toContain('juan@correo.com');
+    expect(m).toContain('Cuánto tiempo: 4 a 7 días');
+    expect(m).toContain('Qué coche busca: una furgoneta');
+  });
+
+  it('lo que no consta se calla', () => {
+    const m = mensajeContacto({ ...base, filas: [], mensaje: '   ' });
+    expect(m).not.toContain('«');
+    expect(m).not.toContain('undefined');
+    expect(m.split('\n').filter((l) => l === '').length).toBeLessThan(3);
+  });
+
+  it('el mensaje de la persona va ENTERO y entre guillemets', () => {
+    const texto = 'Necesito una furgoneta para una mudanza el sábado por la mañana';
+    expect(mensajeContacto({ ...base, mensaje: texto })).toContain(`«${texto}»`);
+  });
+
+  /**
+   * ⚠️ **Todo lo escribe un desconocido en un formulario público**, y con
+   * `parse_mode: 'HTML'` un `<` suelto hace que la API conteste
+   * `400 can't parse entities` y **el aviso no llegue**. O sea que un robot
+   * podría apagar el aviso de las consultas con un `<` en el nombre.
+   */
+  it('escapa el nombre, el mensaje y las filas', () => {
+    const m = mensajeContacto({
+      ...base,
+      nombre: '<b>Juan</b>',
+      mensaje: 'quiero un coche <grande> & barato',
+      filas: ['Qué coche busca: <script>']
+    });
+    expect(m).toContain('&lt;b&gt;Juan&lt;/b&gt;');
+    expect(m).toContain('&lt;grande&gt; &amp; barato');
+    expect(m).toContain('&lt;script&gt;');
+    // Y las etiquetas propias del mensaje siguen siendo etiquetas.
+    expect(m).toContain('<b>Nueva consulta de la web</b>');
+  });
+
+  it('sin nombre no deja un hueco', () => {
+    expect(mensajeContacto({ ...base, nombre: '  ' })).toContain('<b>sin nombre</b>');
   });
 });

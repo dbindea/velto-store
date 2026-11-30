@@ -28,12 +28,32 @@ estado correcto **mientras se mira**; lo que no puede es quedarse así.
 
 ## 2. Dónde está hoy
 
-**Medido el 8 de octubre de 2026.** Los dos dominios están igual:
+**Vuelto a medir el 30 de noviembre de 2026**, y han cambiado dos cosas: el paso
+3 de abajo **ya está hecho** y la espera del paso 4 **ya ha pasado**.
 
 ```
-_dmarc.veltomobility.com   v=DMARC1; p=none; rua=mailto:c861ab…@dmarc-reports.cloudflare.net,mailto:veltorent@gmail.com
+_dmarc.veltomobility.com   v=DMARC1; p=none; rua=mailto:c861ab…@dmarc-reports.cloudflare.net
 _dmarc.veltorent.com       v=DMARC1; p=none; rua=mailto:000d39…@dmarc-reports.cloudflare.net
 ```
+
+✅ **El `rua` de `veltomobility.com` ya tiene UN destino**, no dos: el segundo
+`mailto:` a la cuenta de Gmail se quitó en algún momento entre el 8 de octubre y
+hoy. O sea que lo del § 3 está cerrado y los dos dominios tienen la misma forma.
+
+✅ **Y la condición que de verdad decide se cumple en los dos**: la DKIM de
+Resend está publicada y resuelve —`resend._domainkey.veltomobility.com` y
+`resend._domainkey.veltorent.com`, las dos con su clave—, mientras el SPF del
+apex es `v=spf1 include:_spf.mx.cloudflare.net ~all`, que es de **recibir**. Es
+decir: el correo de la aplicación pasa DMARC **por DKIM y no por SPF**, que es
+exactamente lo que hace seguro endurecer — ver el § 4.
+
+⚠️ **Lo que sigue sin medirse desde aquí es el panel**, y es el único paso que
+queda antes de tocar nada: los informes dicen **quién más** manda correo como el
+dominio, y eso no está en el DNS.
+
+> Medido el 8 de octubre, para comparar: entonces `veltomobility.com` llevaba
+> `rua=mailto:c861ab…@dmarc-reports.cloudflare.net,mailto:veltorent@gmail.com`,
+> con los XML cayendo además en el buzón.
 
 Y quién manda correo legítimamente como `@veltomobility.com`:
 
@@ -169,14 +189,20 @@ cuarentena, ni en un registro tuyo. Por eso los dos pasos previos.
 
 ## 7. El calendario
 
-| Cuándo | Qué |
-|---|---|
-| hoy | quitar el segundo `mailto:` del `rua` (paso 3) |
-| **29 de octubre de 2026** | el repaso del paso 4 |
-| +1 semana | `p=quarantine; pct=25` |
-| +1 semana | `p=quarantine` al 100 % |
-| +2 semanas | `p=reject` |
-| **antes de diciembre** | decidir lo de Gmail «enviar como» / Workspace |
+| Cuándo | Qué | Estado |
+|---|---|---|
+| 8 oct 2026 | quitar el segundo `mailto:` del `rua` (§ 3) | ✅ hecho |
+| **29 de octubre de 2026** | el repaso del § 4 | ⬜ **es lo único que queda por hacer**, y ya hay siete semanas de datos |
+| +1 semana | `p=quarantine; pct=25` | ⬜ |
+| +1 semana | `p=quarantine` al 100 % | ⬜ |
+| +2 semanas | `p=reject` | ⬜ |
+| **antes de diciembre** | decidir lo de Gmail «enviar como» / Workspace | ⬜ y el plazo es **ahora** |
+
+⚠️ **El reloj del calendario ya no es el de los datos, es el de Gmail.** La
+espera de tres semanas se cumplió hace un mes, así que nada impide empezar hoy; y
+en **enero de 2027** Gmail deja de poder enviar como direcciones de terceros de
+todas formas. Si hay un «enviar como» en uso, hay que moverlo igualmente — y es
+justo lo que el repaso del § 4 va a enseñar.
 
 `veltorent.com` va detrás y con los mismos pasos. Hoy es el dominio de
 desarrollo y la marca antigua, así que el daño de un correo falso es menor —

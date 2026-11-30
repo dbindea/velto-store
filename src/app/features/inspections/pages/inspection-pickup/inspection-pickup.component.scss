@@ -193,7 +193,7 @@ textarea.form-control {
   margin: 0.75rem 1rem;
   padding: 0.5rem 0.75rem;
   background: var(--accent-bg);
-  color: var(--accent-color);
+  color: var(--accent-strong);
   border-radius: 6px;
   font-size: 0.75rem;
 }
@@ -270,7 +270,7 @@ textarea.form-control {
   &--camera {
     background: var(--accent-bg);
     border-color: var(--accent-color);
-    color: var(--accent-color);
+    color: var(--accent-strong);
   }
 
   // Desktop has no reliable rear camera; de-emphasize the camera button.

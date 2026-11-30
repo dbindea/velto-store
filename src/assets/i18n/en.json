@@ -1638,6 +1638,7 @@
       "maxDays": "To",
       "minDays": "From",
       "minimumRentalDays": "Minimum rental days",
+      "minimumRentalDaysHint": "It does not reject a shorter reservation: it is only shown on the website. To stop a shorter rental being sold, start the price table on that day.",
       "notAllowed": "No",
       "priceFrom": "From",
       "pricePerDay": "€/day",

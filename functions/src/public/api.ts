@@ -72,6 +72,9 @@ import {
   looksAutomated as contactoAutomatizado,
   validateContact,
   CONSULTA_HORAS_POR_DEFECTO,
+  DURACION_ROTULO,
+  MOTIVO_ROTULO,
+  type ContactFields,
   type ContactInput
 } from './contact-core';
 import {
@@ -1315,7 +1318,15 @@ const LIMITE_CONSULTAS_MINUTOS = 30;
  * declararlo en la política de privacidad, ni borrarlo cuando alguien lo pida.
  */
 export const createContactRequest = onRequest(
-  { cors: false, secrets: [RESEND_API_KEY] },
+  /*
+   * ⚠️ **El token del bot hay que MONTARLO aquí, y sin esto el aviso no sale
+   * sin que nadie se queje**: `avisarPorTelegram()` lo toma por «no
+   * configurado», escribe una línea de `info` y devuelve `false`, con el
+   * despliegue en verde. Se comprueba en el manifiesto de descubrimiento
+   * mirando `secretEnvironmentVariables`, no buscando «TELEGRAM» en
+   * `functions:list`.
+   */
+  { cors: false, secrets: [RESEND_API_KEY, TELEGRAM_BOT_TOKEN] },
   async (req: Request, res: Response) => {
     cors(res, 'POST, OPTIONS');
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
@@ -1388,15 +1399,56 @@ export const createContactRequest = onRequest(
        * acaba de escribir es uno mucho mayor. Misma regla que el sellado del
        * contrato, que se guarda sin sellar antes que perder la firma.
        */
+      let correoSalio: 'enviado' | 'sin-clave' | 'fallo' = 'fallo';
       try {
         const empresa = companyConfig();
         const { subject, html, text } = renderContactEmail(
           { reference, ...campos },
           { brandName: empresa.brandName }
         );
-        await enviarCorreo(subject, html, text);
+        correoSalio = await enviarCorreo(subject, html, text);
       } catch (error) {
         logger.error('No se pudo avisar de la consulta', { id: ref.id, error });
+      }
+
+      /**
+       * ⚠️ **El Telegram va DETRÁS del correo aquí, al revés que en
+       * `createBookingRequest`**, y la diferencia tiene motivo: este aviso
+       * **dice si el correo salió**, así que no puede salir antes de saberlo.
+       *
+       * Lo que sostenía el orden en su hermana era lo que iba detrás —el PDF del
+       * presupuesto, el correo al cliente, dos escrituras más—, que una petición
+       * colgada se llevaba por delante. Aquí detrás del correo solo está el
+       * `res.json`, y el documento ya está escrito arriba. Con el plazo de 12 s
+       * del correo y 4 s de éste, el peor caso son ~16 s de los 60 del
+       * presupuesto.
+       *
+       * ⚠️ **Y 4 s y no 8**, como en la firma y en la pre-reserva: aquí hay un
+       * visitante mirando el formulario. El aviso es el eslabón sacrificable.
+       *
+       * ⚠️ **Nada de contestar primero y avisar después**: el contenedor puede
+       * congelarse en cuanto se responde, así que un `void` sin `await` es lo
+       * que hace que el aviso no llegue, sin un error en ninguna parte.
+       */
+      try {
+        const { mensajeContacto, avisarPorTelegram } = await import('../alerts/telegram');
+        await avisarPorTelegram(
+          mensajeContacto({
+            referencia: reference,
+            motivo: MOTIVO_ROTULO[campos.motivo],
+            nombre: campos.name,
+            telefono: campos.phone,
+            ...(campos.email ? { correo: campos.email } : {}),
+            filas: filasDeContacto(campos),
+            ...(campos.mensaje ? { mensaje: campos.mensaje } : {}),
+            correoSalio
+          }),
+          TELEGRAM_BOT_TOKEN.value(),
+          process.env.TELEGRAM_CHAT_ID,
+          4000
+        );
+      } catch (error) {
+        logger.error('No se pudo avisar por Telegram de la consulta', { id: ref.id, error });
       }
 
       res.json({ reference });
@@ -1415,11 +1467,22 @@ export const createContactRequest = onRequest(
  * dominio de `companyConfig().email` no lo está, esto falla con un 403 que
  * **no dice «dominio sin verificar»** — dice «Error al enviar el email (403)».
  */
-async function enviarCorreo(subject: string, html: string, text: string): Promise<void> {
+/*
+ * ⚠️ **Devuelve qué pasó, y eso NO es cosmética.** La falta de clave sale por un
+ * `return` y no por una excepción, así que «no saltó el `catch`» nunca
+ * significó «el correo salió»: con un `Promise<void>`, el aviso de Telegram
+ * diría «correo enviado» justo el día que el secret no esté montado — la clase
+ * de frase falsa que este proyecto persigue.
+ */
+async function enviarCorreo(
+  subject: string,
+  html: string,
+  text: string
+): Promise<'enviado' | 'sin-clave'> {
   const apiKey = RESEND_API_KEY.value();
   if (!apiKey) {
     logger.warn('Consulta sin avisar: RESEND_API_KEY no está configurada');
-    return;
+    return 'sin-clave';
   }
   const empresa = companyConfig();
   const r = await fetch(RESEND_API_URL, {
@@ -1439,4 +1502,32 @@ async function enviarCorreo(subject: string, html: string, text: string): Promis
   if (!r.ok) {
     throw new Error(`Resend respondió ${r.status}: ${await r.text()}`);
   }
+  return 'enviado';
+}
+
+/**
+ * Las filas propias de la rama elegida, ya rotuladas, para el aviso de Telegram.
+ *
+ * ⚠️ **Los rótulos salen de `contact-core.ts`, que es donde viven con el
+ * validador.** Es el mismo contenido que las filas del correo
+ * (`contact-email.ts`), en el mismo orden y con las mismas palabras: son dos
+ * renderizados del mismo hecho y tienen que decir lo mismo. Lo que no se puede
+ * es duplicar la tabla de enumerados — la que se olvide de actualizar es la que
+ * acabará mintiendo.
+ */
+function filasDeContacto(c: ContactFields): string[] {
+  const filas: string[] = [];
+  if (c.motivo === 'alquilar') {
+    if (c.duracion) filas.push(`Cuánto tiempo: ${DURACION_ROTULO[c.duracion]}`);
+    if (c.queCoche) filas.push(`Qué coche busca: ${c.queCoche}`);
+    if (c.domicilio) {
+      filas.push(`Lo quiere a domicilio: ${c.lugar || 'sí, sin decir dónde'}`);
+    }
+  }
+  if (c.motivo === 'poner-en-alquiler') {
+    if (c.coche) filas.push(`Su coche: ${c.coche}${c.anio ? `, del ${c.anio}` : ''}`);
+    if (c.poblacion) filas.push(`Dónde está: ${c.poblacion}`);
+    if (c.parado) filas.push(`Lleva parado: ${c.parado}`);
+  }
+  return filas;
 }

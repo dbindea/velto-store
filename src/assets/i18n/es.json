@@ -1638,6 +1638,7 @@
       "maxDays": "Hasta",
       "minDays": "Desde",
       "minimumRentalDays": "Mínimo días alquiler",
+      "minimumRentalDaysHint": "No rechaza una reserva más corta: solo se enseña en la web. Para que no se pueda vender un alquiler más corto, empieza la tabla de tramos en ese día.",
       "notAllowed": "No",
       "priceFrom": "Desde",
       "pricePerDay": "€/día",

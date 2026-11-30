@@ -300,7 +300,7 @@
     font-size: 0.75rem;
     font-weight: 600;
 
-    &.role-pickup { color: var(--teal-500); }
+    &.role-pickup { color: var(--accent-strong); }
     &.role-return { color: var(--amber-600); }
     &.role-ongoing { color: var(--text-muted); font-weight: 500; }
   }
