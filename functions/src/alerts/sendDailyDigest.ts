@@ -1,5 +1,8 @@
 /**
- * El correo de la tarde con lo que hay que hacer mañana.
+ * El correo de las 9:00 con lo que hay que hacer mañana.
+ *
+ * (Decía «el correo de la tarde», que es de cuando salía a las 20:00: la línea
+ * que más se lee era la única que seguía contando la versión anterior.)
  *
  * ⚠️ **Existe porque el panel solo avisa si alguien entra.** Las tarjetas de
  * «próximos a vencer» y «firma pendiente» ya están, y son correctas — pero un

@@ -3,13 +3,29 @@
 Cómo dar de alta el bot de Telegram, qué avisos salen por él y qué hay que saber
 antes de desplegarlos.
 
-Escrito el 18 de octubre de 2026 para el aviso de cobro. **Ampliado el 7 de
-noviembre de 2026**, cuando dejó de haber uno solo:
+Escrito el 18 de octubre de 2026 para el aviso de cobro. Ampliado el 7 de
+noviembre de 2026, cuando dejó de haber uno solo, y **el 30 de noviembre de
+2026** con los dos que faltaban:
 
 | Aviso | Cuándo | Lo manda |
 |---|---|---|
+| **Nueva pre-reserva** | al instante, cuando alguien pide que le llamen | `createBookingRequest` |
+| **Contrato firmado** | al instante, cuando el cliente firma en su móvil | `signContract` |
 | **Cobro recibido** | al instante, cuando el banco confirma | `redsysNotificationWebhook` |
+| **Cobro sin fila a la que aplicarlo** | al instante, si el banco aprueba y ningún cobro cuadra | `redsysNotificationWebhook` |
 | **Mañana termina un alquiler** | **10:00** de Madrid, todos los días | `sendReturnReminders` |
+
+⚠️ **Los cuatro primeros son el MISMO agujero, tapado cuatro veces.** Las tres
+functions que los mandan son **públicas** —las dispara un desconocido o un
+cliente desde su móvil, y a cualquier hora—, eran lo único que sabía que algo
+había pasado, y lo que dejaban era un correo, una línea de log y nada. La frase
+de Dorel con la que nació el primero vale para todos: *«hasta que no vea el email
+o entre no me entero»*.
+
+⚠️ **Y el último no es de la misma familia**: no avisa de algo que ha pasado,
+sino de algo que va a pasar mañana, y trae el texto que hay que escribirle a una
+persona. Por eso tiene módulo propio y los otros cuatro comparten
+[telegram.ts](../functions/src/alerts/telegram.ts).
 
 ⚠️ **Y desde ese día los avisos llevan `(DEV)` fuera de producción.** La marca la
 pone `avisarPorTelegram()` —donde se **envía**, igual que `asuntoDeCorreo()` en
@@ -122,14 +138,37 @@ TELEGRAM_CHAT_ID=123456789
 
 ### 4. Desplegar
 
-Las que hablan con Telegram son tres, y cada una monta el secret por su cuenta:
+Las que hablan con Telegram son **cinco**, y cada una monta el secret por su
+cuenta:
 
 ```bash
-# El aviso de cobro
+# El aviso de cobro y el del cobro huérfano
 firebase deploy --only functions:redsysNotificationWebhook --project dev
 # El recordatorio de las 10:00 y su vista previa
 firebase deploy --only functions:sendReturnReminders,functions:previewReturnReminders --project dev
+# La pre-reserva y el contrato firmado (30 de noviembre de 2026)
+firebase deploy --only functions:createBookingRequest,functions:signContract --project dev
 ```
+
+⚠️ **La lista cerrada de lo que puede mandar un Telegram se lee en el
+MANIFIESTO, no contando a ojo.** Lo que hay que mirar es
+`secretEnvironmentVariables`, y no buscar «TELEGRAM» en el JSON de
+`functions:list`: `TELEGRAM_CHAT_ID` viaja en el `.env` a **todo** lo que se
+despliegue, así que sale en 17 de las 40 functions de desarrollo y en 22 de las
+35 de producción. Buscar la cadena da un falso positivo enorme.
+
+```bash
+cd functions
+FUNCTIONS_CONTROL_API=true PORT=8377 node node_modules/firebase-functions/lib/bin/firebase-functions.js . &
+curl -s http://127.0.0.1:8377/__/functions.yaml -o "$TEMP/manifiesto.json"
+node -e "const e=require(require('os').tmpdir()+'/manifiesto.json').endpoints;for(const[n,v]of Object.entries(e))if((v.secretEnvironmentVariables||[]).some(s=>s.key==='TELEGRAM_BOT_TOKEN'))console.log(n)"
+curl -s http://127.0.0.1:8377/__/quitquitquit
+```
+
+⚠️ **Ojo con `/tmp` en esta máquina**: Git Bash lo mapea a la carpeta temporal
+del usuario y **Node lo lee como `C:\tmp`**, que no existe. El `curl` escribe el
+fichero y el `node` siguiente falla con `Cannot find module` — y parece que el
+manifiesto no se generó, cuando sí. De ahí el `os.tmpdir()`.
 
 Y lo mismo con `--project prod`. ⚠️ **Nunca `--only functions` a secas en
 producción**: subiría las cinco de la AEAT, que no van allí todavía.
@@ -155,22 +194,46 @@ el valor:
 firebase functions:secrets:access TELEGRAM_BOT_TOKEN --project prod >/dev/null 2>&1; echo $?   # 0 = existe
 ```
 
-⚠️ **Por eso en desarrollo está dado de alta EN BLANCO**, con un espacio, desde
-ese mismo día. No es un descuido ni una credencial de mentira: es lo que
-desbloquea el resto de los despliegues mientras el bot no exista. Lo que
-mantiene el aviso apagado es el **chat**, que sigue vacío en el `.env`, y
-`avisarPorTelegram()` **recorta** los dos valores antes de mirarlos — un token
-en blanco cuenta como «sin configurar», así que no se intenta hablar con la API
-ni se llenan los logs de 401 en cada cobro.
-
-⚠️ **En PRODUCCIÓN todavía NO está**, y hay que crearlo antes del próximo
-despliegue de functions allí, o se caerá igual. Vale el mismo relleno:
+⚠️ **Por eso en desarrollo estuvo dado de alta EN BLANCO**, con un espacio,
+desde ese mismo día. No era un descuido ni una credencial de mentira: era lo que
+desbloqueaba el resto de los despliegues mientras el bot no existía. Si vuelve a
+hacer falta, el relleno se pone así:
 
 ```bash
 printf ' ' | firebase functions:secrets:set TELEGRAM_BOT_TOKEN --project prod --data-file -
 ```
 
-Cuando el bot exista, se sobrescribe con el token de verdad y se pone el chat.
+> ⚠️ **Aquí ponía que en producción «todavía NO está» el secret, y era FALSO.**
+> Medido el 30 de noviembre de 2026 **sin imprimir ningún valor**: existe en los
+> dos proyectos, los dos tokens tienen 46 caracteres con la forma `id:secreto`,
+> son **distintos** entre sí, y `getMe` contesta `ok` en los dos —
+> `@VeltoDevBot` en desarrollo y `@VeltoMobilityBot` en producción—. Tenía que
+> ser así por fuerza y se podía haber deducido: `sendReturnReminders` se
+> desplegó a producción el 7 de noviembre declarando este secret, y el CLI
+> valida los secrets del **codebase entero** antes de subir nada, así que ese
+> despliegue no habría pasado. Otra tabla de inventario escrita a mano que
+> envejeció.
+
+⚠️ **Y el otro fallo posible estaba sin comprobar: un bot no puede escribirle a
+quien no lo haya arrancado.** El token puede ser perfecto y la entrega fallar con
+un 403 «bot can't initiate conversation with a user». Comprobado el mismo día con
+`getChat` sobre el chat de los `.env`: los **dos** bots responden `ok` y tipo
+`private`, así que la conversación existe de verdad en los dos lados. Y lo
+corrobora un envío real: el recordatorio de las 10:00 de producción registró
+`{"enviados":1}` el 27 de noviembre, y esa cifra solo sube cuando la API de
+Telegram acepta el mensaje.
+
+⚠️ **Lo que separa un entorno del otro NO es el chat.** `TELEGRAM_CHAT_ID` es
+**el mismo número** en los dos `.env`: los avisos de desarrollo y los de
+producción llegan a la misma persona, por dos bots distintos, y lo único que los
+distingue dentro del mensaje es el `(DEV)` que pone `textoDeEntorno()`.
+
+⚠️ **Y la versión del secret se clava en el despliegue.** `defineSecret` monta la
+que fuera la última ese día, así que rotar el token **no llega** a una function
+hasta que se redespliega. Hoy están todas en la última (producción v2,
+desarrollo v3), medido con `functions:secrets:get` y `functions:list --json`. Si
+algún día se cambia el token, hay que volver a desplegar las cinco functions que
+lo montan.
 
 ⚠️ **Sin configurar no falla: se calla.** Si el token o el chat están vacíos,
 `avisarPorTelegram()` registra una línea en `info` y sigue. No es un error —
@@ -185,9 +248,25 @@ Perder el aviso es un problema; perder el registro de un cobro real es uno
 mucho mayor. Es la misma regla que sella el contrato: antes guardarlo sin
 sellar que perder la firma.
 
-⚠️ **Y lleva plazo.** La petición a Telegram va con `AbortSignal.timeout(8000)`.
-Sin él, una petición colgada dejaría la function esperando hasta su propio
-timeout, y Redsys sin respuesta.
+⚠️ **Y lleva plazo.** La petición a Telegram va con `AbortSignal.timeout`. Sin
+él, una petición colgada dejaría la function esperando hasta su propio timeout, y
+Redsys sin respuesta.
+
+⚠️ **El plazo NO es el mismo en los cuatro avisos, y la raya es «¿hay alguien
+esperando?»**:
+
+| Quien espera la respuesta | Plazo | Por qué |
+|---|---|---|
+| Redsys (el webhook) · Cloud Scheduler (las 10:00) | **8 s** | nadie mira una pantalla, y perder el aviso de un cobro es caro |
+| un cliente firmando · un visitante pidiendo precio | **4 s** | las dos functions tienen un límite propio de **60 s** |
+
+Lo que compra el plazo corto es no convertir un aviso en un **error de algo que
+sí salió bien**: una firma lenta —arranque en frío, PDF, sellado— más ocho
+segundos de una petición colgada puede pasarse de los 60 s, y entonces el cliente
+ve un error de una firma que **está guardada**; lo siguiente que hace es volver a
+firmar, y eso contesta «el contrato ya está firmado». Cuatro segundos son más de
+ocho veces lo que tarda esta API cuando está sana, así que no se pierde ningún
+aviso de verdad: lo que se recorta es la cola.
 
 ---
 
@@ -227,6 +306,159 @@ formulario **público**. Con `parse_mode: 'HTML'`, un `<` sin escapar hace que
 Telegram conteste `400 can't parse entities` y **el aviso no llegue** — o sea,
 quedarse sin enterarse del cobro, que es justo lo que esto viene a arreglar.
 Hay test.
+
+### Y el hueco que tenía al lado: el cobro HUÉRFANO
+
+⚠️ **Un aviso de la pasarela que no cuadra con ninguna fila de cobro no sonaba.**
+Se guardaba en `redsysOrphanNotifications/{pedido}` —con su código de respuesta y
+su autorización— y el webhook contestaba `200`. Eso está bien y no basta: es una
+colección **sin pantalla**, que solo se mira cuando alguien ya sospecha que falta
+dinero, y para entonces el cliente ha llamado. De todos los caminos del webhook,
+éste es el único en el que puede haber un cargo real en una tarjeta **sin nada en
+la aplicación que lo cuente** — es la forma exacta del cobro que se perdió el 4
+de septiembre de 2026 (F-32), con la diferencia de que entonces tampoco se
+guardaba.
+
+```
+⚠️ Cobro sin fila a la que aplicarlo
+
+50,00 € aprobados por el banco
+Pedido 000012345678
+Autorización 379521
+
+En la aplicación no hay ningún cobro con ese pedido, así que ese dinero
+puede estar cargado en una tarjeta y no constar. El aviso queda guardado
+en redsysOrphanNotifications.
+```
+
+- ⚠️ **Solo si el banco APROBÓ.** Un huérfano denegado no mueve un céntimo y no
+  pide ninguna acción; avisar de él sería el aviso que enseña a no leer los
+  demás.
+- ⚠️ **Dice qué hacer**, al revés que los otros tres. Es el único que nadie va a
+  saber interpretar por sí solo, y lleva dentro los dos datos con los que se
+  busca la operación en el portal del banco: el pedido y la autorización.
+- ⚠️ **El importe sale de `Ds_Amount`, que viene en CÉNTIMOS.** La conversión
+  está en `eurosDeDsAmount()` (`redsys-charge-core.ts`) y la comparten este aviso
+  y el cálculo de lo cobrado: una segunda división suelta es cómo un aviso acaba
+  anunciando **5.000 €** de un cobro de cincuenta. Y si el aviso no trae importe,
+  el mensaje **se calla la cifra** en vez de escribir «0,00 €», que diría que no
+  se cobró nada.
+
+### Lo que el cobro sigue sin avisar, a propósito
+
+| Caso | ¿Avisa? | Por qué |
+|---|---|---|
+| cobro aprobado, completo o parcial | **sí** | el parcial lo dice, que cambia lo que hay que hacer después |
+| cobro aprobado sin fila | **sí**, desde el 30 nov 2026 | arriba |
+| **denegado** | no | no mueve dinero y no pide acción |
+| **devolución aprobada** | no | «cobro recibido» con el dinero saliendo contaría al revés lo que pasó |
+| fila ya `paid` | no | el webhook sale antes: es la idempotencia que evita avisar dos veces del mismo cobro |
+| firma inválida, método o campos mal | no | se sale antes de todo |
+
+⚠️ **Y la DEVOLUCIÓN a tarjeta tampoco avisa** —`refundRedsysPayment`, el único
+camino por el que sale dinero—. Es distinto de los demás: la lanza una persona
+con sesión y permiso `refundPayments`, así que quien la provoca ya lo sabe. Queda
+anotado por si algún día conviene.
+
+---
+
+## El aviso de una pre-reserva nueva
+
+⚠️ **El correo ya salía; lo que faltaba era enterarse.** Una pre-reserva es una
+persona esperando una llamada y un precio que **caduca**
+(`priceGuaranteedUntil`), y el correo es justo lo que Dorel dijo que no le llega
+a tiempo. Lo manda `createBookingRequest`, en su propio `try`, después de la
+escritura.
+
+```
+📩 Nueva pre-reserva
+
+Solicitud P-4K7M9X
+Marius Ionescu Pavel · +34 600 111 222
+Citroën Berlingo · 7 días · 326,95 €
+Recoge el 02/11/2026 a las 10:00
+Devuelve el 09/11/2026 a las 10:00
+Recogida en Aeropuerto T1
+«Necesito silla de niño»
+
+Abrir WhatsApp · Ver la solicitud
+```
+
+- ⚠️ **La única acción es LLAMAR**, así que lo primero es el teléfono — igual que
+  en el correo, y por lo mismo. Va en `<code>`, que en Telegram se copia
+  tocándolo. Un `tel:` no sirve: la API solo pinta enlaces `http`, `https` y
+  `tg://`.
+- ⚠️ **En su propio `try`, no en el del correo.** Son dos canales independientes
+  y el valor entero está en que no se tapen: juntos, un fallo de Resend se
+  llevaría por delante el aviso de Telegram, que es precisamente el que queda
+  cuando el correo falla.
+- ⚠️ **Las fechas son las que el visitante PIDIÓ**, no la ventana guardada. El
+  `returnDate` de una solicitud es el fin de la ventana de disponibilidad y es
+  **exclusivo** —el día siguiente a medianoche—, así que leerlo como fecha de
+  devolución anuncia un día más de alquiler. Le costó un día al asistente el 3 de
+  octubre de 2026, y **el correo de este mismo aviso lo seguía costando** hasta el
+  30 de noviembre: decía «del 02/11 al 10/11» de un alquiler que vuelve el 9, en
+  el cuerpo y en el asunto. Corregido, con tests y con su control.
+- ⚠️ **Y el lugar de recogida entra en el aviso**: una pre-reserva del aeropuerto
+  es la que cuesta un desplazamiento, y eso hay que saberlo antes de llamar, no
+  después.
+- **No lleva un texto redactado para el cliente**, al revés que el recordatorio
+  de las 10:00. Ese borrador vive en la ficha de la solicitud, es **editable**
+  antes de enviar y no se guarda; una segunda redacción aquí sería una segunda
+  fuente de verdad de lo que se le dice a un cliente.
+
+⚠️ **El aviso no sale si la petición no llega a escribirse**, y eso es correcto:
+antes hay cinco salidas sin solicitud —el campo trampa, la validación, el tope de
+3 en 30 minutos por teléfono, el coche no disponible y el precio sin tramo—.
+
+---
+
+## El aviso del contrato firmado
+
+⚠️ **Al firmar no se enteraba NADIE, y está medido por dos vías**: `signContract`
+no tenía una sola llamada saliente, y lo desplegado lo corroboraba —montaba solo
+los dos secrets del certificado, ni Resend ni Telegram—. No hay tampoco ningún
+trigger que reaccione a que un contrato pase a `signed`: el único trigger de
+Firestore del proyecto es el de `authorizedUsers`. Lo más parecido a enterarse
+era por ausencia: el resumen de las 9:00 cuenta las entregas de mañana **sin**
+contrato firmado, así que una firma se notaba porque al día siguiente esa línea
+dejaba de salir.
+
+Y el correo con el contrato firmado **no sirve como aviso**: va al cliente, con el
+PDF adjunto y sin copia para la agencia, y lo lanza una persona pulsando un botón
+— por decisión expresa de Dorel («lo envía una persona»).
+
+```
+✍️ Contrato firmado
+
+Renault Megane · 4466LKK
+Andreea Mitoseriu
+Contrato C-2026-0042
+Recoge el 02/12/2026 a las 10:00
+
+Ver la reserva
+```
+
+- ⚠️ **NO lleva lo que falta por cobrar, y es una decisión con test.** Después de
+  firmar queda **siempre** el resto del alquiler, así que la línea saldría en
+  casi todos los avisos y dejaría de ser una señal. Y sobre todo:
+  `pendienteDeCobro()` excluye la **fianza** a propósito, mientras lo que impide
+  entregar (`canStartPickup()`) son las dos cosas — un «Pendiente de cobro: 250 €»
+  que no cuenta la fianza se lee como «cobro eso y entrego», que es media verdad
+  sobre dinero. El importe entero está en la ficha, a un toque del enlace.
+- ⚠️ **Avisa si el sello digital FALLÓ**, y eso no lo contaba nadie. `signContract`
+  guarda el PDF sin sellar antes que perder la firma del cliente —y hace bien—,
+  pero hasta ahora eso se quedaba en el log: el documento sale sin la línea
+  «Firmado digitalmente con certificado digital» y nada lo decía. La pregunta es
+  si el sello se **intentó y falló**, no si está configurado: sin certificado no
+  ha fallado nada.
+- ⚠️ **Va DESPUÉS de la transacción y su fallo no tumba la firma.** Cuando esto
+  corre, la firma ya está guardada y el PDF sellado ya está en Storage.
+- ⚠️ **Y se ESPERA, aunque el cliente esté esperando al otro lado.** Un `void`
+  sin `await` parece lo considerado y es lo que hace que el aviso no llegue: el
+  contenedor puede congelarse en cuanto se contesta a la llamada, así que el
+  trabajo pendiente se descarta sin un error en ninguna parte. Lo peor que pasa
+  con el `await` está acotado por el plazo de 8 s, y la firma ya está a salvo.
 
 ---
 

@@ -497,8 +497,10 @@ export class BookingRequestsComponent {
 
   /**
    * ⚠️ **La ficha enseña la hora PROPUESTA, no la ventana guardada.** Lo
-   * almacenado son días completos —00:00 y 23:59:59— porque así se cruza con
-   * las reservas, y esas no son horas a las que se entregue un coche. Ver
+   * almacenado son días completos —las 00:00 del día de recogida y, como fin
+   * **exclusivo**, la medianoche del día siguiente a la devolución— porque así
+   * se cruza con las reservas, y eso no es ni una hora de entrega ni el día que
+   * el cliente devuelve. Ver
    * `DEFAULT_REQUEST_HOUR`, que desde el 6 de noviembre de 2026 son las 10:00
    * —las mismas que propone el calendario del asistente— y no el mediodía.
    */
@@ -656,9 +658,10 @@ export class BookingRequestsComponent {
     if (!r.id || !canConvert(r)) return;
     /**
      * ⚠️ **Las horas son las PROPUESTAS, no las de la ventana guardada.** Aquí
-     * se pasaba `pickupDate` y `returnDate` tal cual, o sea la recogida a las
-     * 00:00 y la devolución a las 23:59:59, y el asistente nacía con ellas: una
-     * entrega de madrugada que nadie había pactado. Ver `DEFAULT_REQUEST_HOUR`.
+     * se pasaba `pickupDate` y `returnDate` tal cual, o sea una recogida de
+     * madrugada que nadie había pactado y —porque el fin de esa ventana es
+     * **exclusivo**— una devolución **un día más tarde** de la pedida: cuatro
+     * días de alquiler donde se pidieron tres. Ver `DEFAULT_REQUEST_HOUR`.
      */
     const desde = requestPickupAt(r);
     const hasta = requestReturnAt(r);

@@ -20,6 +20,7 @@
  */
 
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
+import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
 import * as admin from 'firebase-admin';
 /**
@@ -40,6 +41,8 @@ import * as admin from 'firebase-admin';
  */
 import { firestore, storageBucket } from '../admin-guard';
 import { companyConfig } from '../company-config';
+import { publicBaseUrl } from '../public-url';
+import { fechaHoraEnZona } from '../zona';
 import { disposicionEnLinea, nombreDePdf } from '../documents/nombre-descarga';
 import { SIGNING_SECRETS, isSigningConfigured } from './sign-pdf';
 import { driversForPdf, reservationForPdf, vehicleForPdf } from './contract-snapshot';
@@ -84,13 +87,24 @@ function downloadToken(): string {
   return require('crypto').randomUUID();
 }
 
+/**
+ * El bot que avisa de que alguien ha firmado.
+ *
+ * ⚠️ **Declarado aquí o el aviso no sale, y en silencio.** Un secret que existe
+ * en Secret Manager pero no aparece en el `secrets: [...]` de su function **no
+ * se monta en el runtime**: `.value()` devuelve vacío, `avisarPorTelegram()` lo
+ * toma por «no configurado» —que es lo correcto cuando de verdad no lo está— y
+ * registra una línea en `info`. Despliegue en verde y ningún aviso nunca.
+ */
+const TELEGRAM_BOT_TOKEN = defineSecret('TELEGRAM_BOT_TOKEN');
+
 export const signContract = onCall(
   {
     // ⚠️ Declarar el secret no es opcional: uno que existe en Secret Manager
     // pero no aparece aquí **no se monta en el runtime**, así que `.value()`
     // sale vacío y el contrato se guardaría sin sellar sin decir por qué. Es
     // exactamente lo que le pasó a `RESEND_API_KEY` durante meses (M-22).
-    secrets: SIGNING_SECRETS
+    secrets: [...SIGNING_SECRETS, TELEGRAM_BOT_TOKEN]
   },
   async (request): Promise<SignResponse> => {
     const data = request.data as SignRequest;
@@ -363,6 +377,89 @@ export const signContract = onCall(
     });
 
     logger.info(`Contract ${tokenData.contractId} signed by token ${tokenDoc.id}`);
+
+    /**
+     * El aviso de que el cliente acaba de firmar.
+     *
+     * ⚠️ **Esta function era la única que lo sabía y no avisaba a nadie**, igual
+     * que el webhook de Redsys antes del 18 de octubre de 2026. Y aquí el
+     * agujero es peor que allí: `signContract` es **pública** y la llama el
+     * cliente desde su móvil cuando le viene bien —puede ser de noche—, el
+     * correo con el contrato firmado lo manda **una persona** pulsando un botón,
+     * y lo único que quedaba de la firma era la línea de log de arriba. Hasta
+     * que alguien abriera la pantalla, nadie sabía que ya se podía cobrar el
+     * resto y entregar el coche. Lo pidió Dorel el 30 de noviembre de 2026.
+     *
+     * ⚠️ **Va DESPUÉS de la transacción, y eso no es negociable.** Cuando esto
+     * corre, la firma del cliente ya está guardada y el PDF sellado ya está en
+     * Storage: lo que se pueda perder aquí es el aviso. Es la misma regla que el
+     * sellado —antes guardar sin sello que perder la firma— y la del webhook de
+     * la pasarela.
+     *
+     * ⚠️ **Y se ESPERA, aunque el cliente esté esperando al otro lado.** Un
+     * `void` sin `await` parece lo considerado y es lo que hace que el aviso no
+     * llegue: el contenedor puede congelarse en cuanto se contesta a la llamada,
+     * así que el trabajo pendiente se descarta sin un error en ninguna parte.
+     * El precio está acotado a propósito: se le pasa un plazo de **4 s** en vez
+     * del de 8 que vale para el webhook de la pasarela. Este callable tiene un
+     * límite propio de 60 s, así que una firma que ya fuera lenta —arranque en
+     * frío, construcción del PDF, sellado— más ocho segundos de una petición
+     * colgada podría pasarse de ese límite: el cliente vería un **error de una
+     * firma que sí se guardó**, y lo siguiente que hace es volver a firmar, que
+     * contesta «el contrato ya está firmado». Cuatro segundos son más de ocho
+     * veces lo que tarda esta API sana, así que no se pierde ningún aviso de
+     * verdad y lo que se recorta es la cola.
+     *
+     * ⚠️ **El `try` es por la composición, no por el envío.** `avisarPorTelegram()`
+     * no lanza; leer el snapshot sí puede, y un fallo ahí no puede convertir una
+     * firma buena en un error en el móvil del cliente.
+     */
+    try {
+      const { mensajeContratoFirmado, avisarPorTelegram } = await import('../alerts/telegram');
+
+      /*
+       * Cuándo recoge, que es lo que dice si hay prisa. Sale del snapshot
+       * congelado —lo mismo que imprime el PDF— y se formatea con la única
+       * autoridad para una fecha que lee una persona: en la zona del negocio y
+       * nunca con `getHours()`, que aquí leería UTC. Si no se puede leer, el
+       * mensaje se calla la línea en vez de inventarse un día.
+       */
+      const recogida = toDate(contract.reservationSnapshot?.pickupDateTime);
+
+      await avisarPorTelegram(
+        mensajeContratoFirmado(
+          {
+            reservationId,
+            cliente: String(contract.clientSnapshot?.fullName || ''),
+            coche: [contract.vehicleSnapshot?.brand, contract.vehicleSnapshot?.model]
+              .filter(Boolean)
+              .join(' '),
+            ...(contract.vehicleSnapshot?.plateNumber
+              ? { matricula: String(contract.vehicleSnapshot.plateNumber) }
+              : {}),
+            ...(contract.contractNumber
+              ? { numeroContrato: String(contract.contractNumber) }
+              : {}),
+            ...(recogida ? { recogida: fechaHoraEnZona(recogida) } : {}),
+            /*
+             * ⚠️ **`anuncioPrevisto` y no `isSigningConfigured()` otra vez.** Lo
+             * que se avisa es que el sello se **intentó y falló**; sin
+             * certificado configurado no ha fallado nada, es que no está puesto,
+             * y un aviso de avería por una integración sin dar de alta es ruido
+             * que acaba haciendo que no se lean los avisos.
+             */
+            selladoFallido: anuncioPrevisto && !sealed.signed
+          },
+          publicBaseUrl()
+        ),
+        TELEGRAM_BOT_TOKEN.value(),
+        process.env.TELEGRAM_CHAT_ID,
+        // Hay un cliente mirando la pantalla de firma: ver la nota de arriba.
+        4000
+      );
+    } catch (error) {
+      logger.warn('No se pudo avisar de la firma', { contractId: tokenData.contractId, error });
+    }
 
     return {
       ok: true,

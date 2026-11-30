@@ -1,5 +1,6 @@
 /**
- * El aviso de cobro por Telegram.
+ * Los tres avisos cortos de Telegram: el cobro, el contrato firmado y la
+ * pre-reserva.
  *
  * ⚠️ **Se prueba la COMPOSICIÓN, no el envío**, igual que el resumen diario:
  * `avisarPorTelegram()` habla con una API de fuera y lo único que puede fallar
@@ -9,7 +10,13 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { mensajeCobro, textoDeEntorno } from './telegram';
+import {
+  mensajeCobro,
+  mensajeCobroHuerfano,
+  mensajeContratoFirmado,
+  mensajeSolicitud,
+  textoDeEntorno
+} from './telegram';
 
 describe('mensajeCobro', () => {
   const base = {
@@ -77,6 +84,246 @@ describe('mensajeCobro', () => {
     const m = mensajeCobro(base);
     expect(m).toContain('<b>');
     expect(m).toContain('</b>');
+  });
+
+  /**
+   * N-43, hecho el 30 de noviembre de 2026. La referencia en `<code>` se sigue
+   * copiando tocándola —es lo que se teclea en el buscador—; lo que faltaba era
+   * no tener que buscar. Y **sin dominio configurado no se pinta nada**, igual
+   * que en los otros tres avisos.
+   */
+  it('lleva el salto a la ficha, y solo con dominio configurado', () => {
+    const conReserva = mensajeCobro({ ...base, reservaId: 'r1' }, 'https://store.veltorent.com');
+    expect(conReserva).toContain('https://store.veltorent.com/reservations/r1');
+
+    const conSolicitud = mensajeCobro({ ...base, solicitudId: 's1' }, 'https://store.veltorent.com');
+    expect(conSolicitud).toContain('https://store.veltorent.com/booking-requests/s1');
+
+    // Sin dominio, ni rastro de enlace.
+    expect(mensajeCobro({ ...base, reservaId: 'r1' })).not.toContain('<a href');
+    // Y con dominio pero sin ids tampoco: no hay ficha a la que llevar.
+    expect(mensajeCobro(base, 'https://store.veltorent.com')).not.toContain('<a href');
+  });
+});
+
+/**
+ * ⚠️ **El aviso que más importa de los cuatro, y el que menos va a salir.** Es
+ * el único caso en el que puede haber un cargo real en una tarjeta sin nada en
+ * la aplicación que lo cuente: hasta ahora el webhook lo guardaba en
+ * `redsysOrphanNotifications` y no sonaba nada.
+ */
+describe('mensajeCobroHuerfano', () => {
+  it('lleva los dos datos con los que se busca en el banco', () => {
+    const m = mensajeCobroHuerfano({
+      pedido: '000012345678',
+      importe: 50,
+      autorizacion: '379521'
+    });
+    expect(m).toContain('sin fila a la que aplicarlo');
+    expect(m).toContain('50,00');
+    expect(m).toContain('000012345678');
+    expect(m).toContain('379521');
+    // Y dice qué hacer: es el aviso que nadie va a saber interpretar solo.
+    expect(m).toContain('redsysOrphanNotifications');
+  });
+
+  /**
+   * Sin importe en el aviso NO se escribe «0,00 €»: diría que no se cobró nada,
+   * que es lo contrario de lo que este aviso viene a contar. Misma regla que el
+   * «Pendiente de cobro» del recordatorio.
+   */
+  it('sin importe lo dice con palabras, no con un cero', () => {
+    const m = mensajeCobroHuerfano({ pedido: '0001' });
+    expect(m).not.toContain('0,00');
+    expect(m).toContain('sin importe en el aviso');
+    expect(m).not.toContain('Autorización');
+    expect(m).not.toContain('undefined');
+  });
+});
+
+describe('mensajeContratoFirmado', () => {
+  const base = {
+    reservationId: 'r1',
+    cliente: 'Andreea Mitoseriu',
+    coche: 'Renault Megane',
+    matricula: '4466LKK',
+    numeroContrato: 'C-2026-0042',
+    recogida: '02/12/2026 a las 10:00'
+  };
+
+  it('dice quién firmó, qué coche sale y cuándo', () => {
+    const m = mensajeContratoFirmado(base);
+    expect(m).toContain('Contrato firmado');
+    expect(m).toContain('Andreea Mitoseriu');
+    expect(m).toContain('Renault Megane');
+    expect(m).toContain('4466LKK');
+    expect(m).toContain('C-2026-0042');
+    expect(m).toContain('02/12/2026 a las 10:00');
+  });
+
+  /**
+   * ⚠️ **La decisión escrita, con su test.** Después de firmar queda SIEMPRE el
+   * resto del alquiler, así que una línea de deuda saldría en casi todos los
+   * avisos y dejaría de ser una señal; y `pendienteDeCobro()` excluye la fianza
+   * a propósito, mientras lo que impide entregar son las dos cosas. Media
+   * verdad sobre dinero es peor que ninguna: el importe entero está en la ficha.
+   * Si algún día se decide meterlo, este test es el sitio donde se discute.
+   */
+  it('no habla de dinero', () => {
+    const m = mensajeContratoFirmado({ ...base }, 'https://store.veltorent.com');
+    expect(m).not.toContain('€');
+    expect(m).not.toContain('Pendiente');
+  });
+
+  it('se calla lo que no consta en vez de escribir un hueco', () => {
+    const m = mensajeContratoFirmado({ reservationId: 'r1', cliente: 'Ana', coche: '' });
+    expect(m).not.toContain('undefined');
+    expect(m).not.toContain('Contrato <code></code>');
+    expect(m).not.toContain('Recoge el');
+    // Sin coche ni matrícula no puede quedar un separador suelto en su línea.
+    expect(m.split('\n').some((l) => l.trim() === '·')).toBe(false);
+    expect(m).not.toContain(' · \n');
+  });
+
+  /**
+   * ⚠️ **Sin nombre SÍ se escribe algo**, al revés que el resto. Un contrato
+   * firmado sin arrendatario en el snapshot es trabajo pendiente de verdad, y
+   * callarlo dejaría un aviso que no dice de quién es. Lo que no puede salir es
+   * un hueco.
+   */
+  it('con el snapshot incompleto lo dice, no deja un hueco', () => {
+    const m = mensajeContratoFirmado({ reservationId: 'r1', cliente: '   ', coche: 'Clio' });
+    expect(m).toContain('sin nombre');
+  });
+
+  /**
+   * ⚠️ **El fallo del sellado no lo cuenta nadie más.** `signContract` guarda
+   * sin sellar antes que perder la firma del cliente —y hace bien—, pero hasta
+   * ahora eso solo quedaba en el log: el PDF sale sin la línea «Firmado
+   * digitalmente» y nada avisa. Y al revés importa igual: con el sello puesto
+   * no se menciona, o el aviso normal pasaría a leerse como una advertencia.
+   */
+  it('avisa del sello que falló, y solo cuando falló', () => {
+    expect(mensajeContratoFirmado({ ...base, selladoFallido: true })).toContain('SIN sello');
+    expect(mensajeContratoFirmado(base)).not.toContain('sello');
+  });
+
+  it('el enlace a la ficha solo si hay dominio configurado', () => {
+    expect(mensajeContratoFirmado(base)).not.toContain('<a href');
+    expect(mensajeContratoFirmado(base, 'https://store.veltorent.com')).toContain(
+      'https://store.veltorent.com/reservations/r1'
+    );
+  });
+
+  it('escapa el HTML de lo que teclea una persona', () => {
+    const m = mensajeContratoFirmado({
+      ...base,
+      cliente: 'Ana <b>Pérez</b> & Hijos',
+      matricula: '<script>'
+    });
+    expect(m).not.toContain('<b>Pérez</b>');
+    expect(m).toContain('&amp; Hijos');
+    expect(m).not.toContain('<code><script></code>');
+  });
+});
+
+describe('mensajeSolicitud', () => {
+  const base = {
+    id: 'abc123',
+    referencia: 'P-4K7M9X',
+    cliente: 'Marius Ionescu Pavel',
+    telefono: '34600111222',
+    coche: 'Citroën Berlingo',
+    dias: 7,
+    importe: 326.95,
+    recogida: '02/11/2026 a las 10:00',
+    devolucion: '09/11/2026 a las 10:00'
+  };
+
+  it('lleva lo que hace falta para llamar sin abrir nada', () => {
+    const m = mensajeSolicitud(base);
+    expect(m).toContain('Nueva pre-reserva');
+    expect(m).toContain('P-4K7M9X');
+    expect(m).toContain('Marius Ionescu Pavel');
+    // Formateado con la misma función que el correo, no con otra.
+    expect(m).toContain('+34 600 111 222');
+    expect(m).toContain('Citroën Berlingo');
+    expect(m).toContain('7 días');
+    expect(m).toContain('326,95');
+  });
+
+  it('un solo día no se escribe en plural', () => {
+    expect(mensajeSolicitud({ ...base, dias: 1 })).toContain('1 día ');
+    expect(mensajeSolicitud({ ...base, dias: 1 })).not.toContain('1 días');
+  });
+
+  /**
+   * ⚠️ **La devolución es la fecha que el visitante PIDIÓ.** Lo que la solicitud
+   * guarda en `returnDate` es el fin de la ventana de disponibilidad, que es
+   * **exclusivo** —el día siguiente a medianoche—: leído como fecha de
+   * devolución, el aviso anuncia un día más de alquiler. Le costó un día al
+   * asistente (3 de octubre de 2026) y lo seguía costando al correo. Aquí llega
+   * ya formateado por quien llama, y el test fija que se pinta tal cual.
+   */
+  it('imprime las fechas que le dan, sin recalcular ninguna', () => {
+    const m = mensajeSolicitud(base);
+    expect(m).toContain('Recoge el 02/11/2026 a las 10:00');
+    expect(m).toContain('Devuelve el 09/11/2026 a las 10:00');
+  });
+
+  /**
+   * ⚠️ **El lugar no es un adorno:** una pre-reserva del aeropuerto es la que
+   * cuesta un desplazamiento, y saberlo antes de llamar es saber si hay que
+   * hablar de un suplemento.
+   */
+  it('dice dónde lo quiere recoger y qué escribió, si consta', () => {
+    const m = mensajeSolicitud({ ...base, lugar: 'Aeropuerto T1', nota: 'Necesito silla' });
+    expect(m).toContain('Recogida en Aeropuerto T1');
+    expect(m).toContain('«Necesito silla»');
+  });
+
+  it('se calla lo que no consta en vez de escribir un hueco', () => {
+    const m = mensajeSolicitud({ ...base, nota: '   ' });
+    expect(m).not.toContain('undefined');
+    expect(m).not.toContain('Recogida en');
+    expect(m).not.toContain('«»');
+  });
+
+  /**
+   * ⚠️ **Este es el test que de verdad importa de este mensaje.** El nombre y
+   * la nota los escribe un **desconocido** en un formulario público, y con
+   * `parse_mode: 'HTML'` un `<` sin escapar hace que Telegram conteste `400
+   * can't parse entities` y el aviso **no llegue** — o sea, quedarse sin saber
+   * que hay un cliente esperando una llamada con un precio que caduca.
+   */
+  it('escapa el HTML de un formulario público', () => {
+    const m = mensajeSolicitud({
+      ...base,
+      cliente: '<script>alert(1)</script>',
+      nota: 'Silla & 2 maletas <grande>'
+    });
+    expect(m).not.toContain('<script>');
+    expect(m).toContain('&lt;script&gt;');
+    expect(m).toContain('Silla &amp; 2 maletas &lt;grande&gt;');
+  });
+
+  it('el enlace de WhatsApp siempre, y el de la ficha solo con dominio', () => {
+    const sinBase = mensajeSolicitud(base);
+    expect(sinBase).toContain('https://wa.me/34600111222');
+    expect(sinBase).not.toContain('Ver la solicitud');
+
+    const conBase = mensajeSolicitud(base, 'https://store.veltorent.com');
+    expect(conBase).toContain('https://store.veltorent.com/booking-requests/abc123');
+  });
+
+  /**
+   * ⚠️ **No lleva un texto redactado para el cliente**, al revés que el
+   * recordatorio de devolución: ese borrador vive en la ficha, es editable antes
+   * de enviar y no se guarda. Una segunda redacción aquí sería una segunda
+   * fuente de verdad de lo que se le dice a un cliente.
+   */
+  it('no redacta nada para pegarle al cliente', () => {
+    expect(mensajeSolicitud(base)).not.toContain('<pre>');
   });
 });
 

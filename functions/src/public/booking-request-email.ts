@@ -15,6 +15,15 @@
 
 import { TURQUESA, boton, esc, fila, seccion, sobre } from '../alerts/email-shell';
 import { formatPhone } from './booking-request-core';
+/*
+ * ⚠️ **Las fechas de este correo se imprimen desde `zona.ts` y no con
+ * `getDate()`.** Este fichero las pintaba con los getters locales, que en una
+ * Cloud Function leen **UTC**: es exactamente el fallo que el encabezado de ese
+ * módulo cuenta que descuadró una pre-reserva real —el visitante pidió las
+ * 10:00, el correo dijo 00:00 y el PDF 12:00—. Se arregló el instante que se
+ * guardaba; esta pieza seguía imprimiéndolo mal.
+ */
+import { diaMesEnZona, fechaHoraEnZona } from '../zona';
 
 /** Lo que el correo necesita de una solicitud ya guardada. */
 export interface BookingRequestEmailData {
@@ -26,16 +35,48 @@ export interface BookingRequestEmailData {
   pickupPlace?: string;
   vehicleSnapshot: { brand: string; model: string };
   quoteSnapshot: { totalDays: number; gross: number };
+  /**
+   * La **ventana de disponibilidad**, en días completos. Es lo que se cruza
+   * contra las reservas, y su fin es **EXCLUSIVO**.
+   *
+   * ⚠️ **No vale como fecha de devolución, y este correo la usaba así.**
+   * `widenToFullDays()` hace `fin.setDate(fin.getDate() + 1)` y lo lleva a
+   * medianoche, así que una solicitud del 2 al 9 se guarda con
+   * `returnDate = día 10 a las 00:00`: el aviso anunciaba **un día más de
+   * alquiler** que el que el cliente pidió, en el cuerpo y en el asunto. Es el
+   * mismo fallo que le costó un día al asistente el 3 de octubre de 2026
+   * —`requestReturnAt()` en la aplicación—, que allí se arregló y aquí no.
+   */
   pickupDate: Date;
   returnDate: Date;
+  /**
+   * Lo que el visitante pidió de verdad, con su hora. **Es lo que manda.**
+   *
+   * ⚠️ **Opcionales porque hay solicitudes anteriores al 5 de octubre de 2026**
+   * que no los llevan; para esas se cae a la ventana, de la que solo se puede
+   * sacar el **día** —la hora no se guardó y no se inventa—. Hoy el único
+   * llamador los pasa siempre, porque este correo se compone al crear la
+   * solicitud.
+   */
+  pickupDateTime?: Date;
+  returnDateTime?: Date;
   priceGuaranteedUntil: Date;
 }
 
-const dia = (d: Date) =>
-  `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
-
-const diaHora = (d: Date) =>
-  `${dia(d)} a las ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/**
+ * El día de devolución que de verdad se pidió, sacado del fin exclusivo de la
+ * ventana.
+ *
+ * ⚠️ **Es el respaldo de las solicitudes viejas, no el camino normal.** Se
+ * resta un día porque ese extremo es exclusivo y siempre cae a medianoche: lo
+ * mismo que hace `requestReturnAt()` en la aplicación, que es su gemela. Si
+ * cambia la regla allí, cambia aquí.
+ */
+function diaDeDevolucion(finExclusivo: Date): Date {
+  const v = new Date(finExclusivo);
+  v.setUTCDate(v.getUTCDate() - 1);
+  return v;
+}
 
 const euros = (n: number) =>
   new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(n);
@@ -45,11 +86,18 @@ export function renderBookingRequestEmail(
   opciones: { brandName: string; enlace: string }
 ): { subject: string; html: string; text: string } {
   const coche = `${s.vehicleSnapshot.brand} ${s.vehicleSnapshot.model}`.trim();
-  const fechas = `${dia(s.pickupDate)} al ${dia(s.returnDate)}`;
+  /*
+   * ⚠️ **Los instantes pedidos mandan sobre la ventana**, y el respaldo corrige
+   * el extremo exclusivo. Ver las notas de `BookingRequestEmailData`: tal y como
+   * estaba, este rango anunciaba un día más de alquiler del que se pidió.
+   */
+  const recogida = s.pickupDateTime ?? s.pickupDate;
+  const devolucion = s.returnDateTime ?? diaDeDevolucion(s.returnDate);
+  const fechas = `${diaMesEnZona(recogida)} al ${diaMesEnZona(devolucion)}`;
   const dias = s.quoteSnapshot.totalDays;
   const plural = dias === 1 ? '' : 's';
   const precio = euros(s.quoteSnapshot.gross);
-  const garantia = diaHora(s.priceGuaranteedUntil);
+  const garantia = fechaHoraEnZona(s.priceGuaranteedUntil);
 
   /**
    * ⚠️ **Lo primero es el teléfono, y no es una preferencia de maquetación.** La

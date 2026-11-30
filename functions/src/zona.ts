@@ -68,6 +68,37 @@ export function instanteEnZona(
 }
 
 /**
+ * `dd/MM` en la zona del negocio: el compacto de los avisos.
+ *
+ * ⚠️ **Existe para que no haya una tercera copia de esta aritmética.** El
+ * correo de la pre-reserva imprimía el rango con `getDate()` y `getMonth()`,
+ * que leen la zona del **proceso** —UTC—, y es justo lo que el encabezado de
+ * este módulo cuenta que descuadró una pre-reserva real de punta a punta. Un
+ * `Intl` suelto en cada pieza que imprime una fecha es cómo se vuelve a ese
+ * estado.
+ *
+ * ⚠️ **Sin año a propósito.** Lo usan los avisos de un alquiler que empieza
+ * esta semana; donde el año importa —una factura, un contrato, un plazo— se
+ * imprime con `fechaHoraEnZona()`.
+ *
+ * ⚠️ **El relleno a cero se pone A MANO, y `2-digit` no basta.** Pidiéndole a
+ * `Intl` solo día y mes, `es-ES` resuelve el patrón a `d/M` y devuelve `2/11`:
+ * la opción se **ignora en silencio**. Con el año dentro —que es el caso de
+ * `fechaHoraEnZona()`— el patrón pasa a `dd/MM/yyyy` y sí rellena, así que la
+ * misma opción se comporta distinto según lo que la acompañe. Lo cazó el test
+ * del correo de la pre-reserva al compararlo con lo que imprimía antes.
+ */
+export function diaMesEnZona(d: Date, timeZone = ZONA_NEGOCIO): string {
+  const p = new Intl.DateTimeFormat('es-ES', {
+    timeZone,
+    day: '2-digit',
+    month: '2-digit',
+  }).formatToParts(d);
+  const v = (t: string) => (p.find((x) => x.type === t)?.value ?? '0').padStart(2, '0');
+  return `${v('day')}/${v('month')}`;
+}
+
+/**
  * `dd/MM/yyyy a las HH:mm` en la zona del negocio.
  *
  * ⚠️ **Nunca con `getDate()` ni `getHours()`.** Esos leen la zona del proceso

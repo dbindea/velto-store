@@ -1468,20 +1468,41 @@ Lo que hace ahora, y por qué cada parte:
   está creada; tirar ahí dejaría al operador viendo un error sobre un alquiler
   que sí existe — y creándolo otra vez.
 
-#### La hora que nadie dijo son las 12:00
+#### La hora que nadie dijo son las 10:00
 
 ⚠️ **El formulario de la web pide FECHAS, y lo que se guarda es la ventana de
 disponibilidad.** `widenToFullDays()` la ensancha a días completos, así que
-`pickupDate` son las **00:00** y `returnDate` las **23:59:59.999**. Eso es
-correcto para cruzarla con las reservas y **mentira como hora de entrega**: la
-ficha enseñaba «02/11/2026 – 09/11/2026» sin más, y al convertir llevaba al
-asistente una recogida de madrugada y una devolución a las 23:59.
+`pickupDate` son las **00:00** y `returnDate` es el **día siguiente a
+medianoche**: el fin es **EXCLUSIVO**. Eso es correcto para cruzarla con las
+reservas y **mentira como fecha de entrega**: la ficha enseñaba «02/11/2026 –
+09/11/2026» sin más, y al convertir llevaba al asistente una recogida de
+madrugada y una devolución al día siguiente.
 
-`DEFAULT_REQUEST_HOUR = 12` en `booking-request.util.ts`, con
-`requestPickupAt()` y `requestReturnAt()`: mediodía es la respuesta honesta a
-«no se dijo» —cae en horario de oficina y es lo que se va a pactar por teléfono
-de todos modos—. Decisión de Dorel del 29 de septiembre de 2026. **Lo usan la
-ficha y la conversión**, para que lo que se ve sea lo que se va a proponer.
+> ⚠️ **Aquí ponía que `returnDate` eran las 23:59:59.999, y es FALSO**:
+> `widenToFullDays()` hace `fin.setDate(fin.getDate() + 1)` y luego
+> `setHours(0,0,0,0)`. No es una imprecisión inocua — **esa frase ya costó un
+> día de alquiler dos veces**: el asistente abría cuatro días donde se pidieron
+> tres (3 de octubre de 2026) y el correo de la pre-reserva anunciaba la
+> devolución un día tarde hasta el **30 de noviembre de 2026**, en el cuerpo y
+> en el asunto. La segunda vez el fixture del test daba por buena justamente la
+> forma que describía el comentario, así que el test pasaba. **La forma del dato
+> se lee en `widenToFullDays()`, no aquí.**
+
+`DEFAULT_REQUEST_HOUR` en `booking-request.util.ts` —hoy `PICKUP_HOUR`, o sea
+las **10:00** desde el 6 de noviembre de 2026—, con `requestPickupAt()` y
+`requestReturnAt()`: es la respuesta honesta a «no se dijo», cae en horario de
+oficina, y es la misma hora que propone el calendario de disponibilidad del
+backoffice y la que usa la web, para que las tres pantallas digan lo mismo.
+Decisión de Dorel del 29 de septiembre de 2026, con el mediodía de entonces
+movido después a la hora de apertura. **Lo usan la ficha y la conversión**, para
+que lo que se ve sea lo que se va a proponer.
+
+⚠️ **Y es un RESPALDO: desde el 5 de octubre de 2026 la web manda la hora
+pedida** (`pickupDateTime` / `returnDateTime`), así que manda ella y esto solo
+aplica a las solicitudes anteriores. Quien imprima esas fechas tiene que
+preferir los instantes y dejar la ventana como último recurso — es lo que hacen
+`requestPickupAt()`, el aviso de Telegram de la pre-reserva y, desde el 30 de
+noviembre de 2026, su correo.
 
 ⚠️ **Es un RESPALDO, no la regla definitiva**, y la ficha no lo explica a
 propósito. Llegó a llevar una pista —«la web solo pide fechas»— y se quitó el
@@ -2872,6 +2893,57 @@ trabajos gratis **por cuenta de facturación**, y los dos proyectos comparten un
 así que a partir de aquí pueden aparecer unos céntimos al mes. Lo que no vale es
 seguir decidiendo con la frase vieja: colgar una tarea de otra para «no estrenar
 Scheduler» ya no ahorra nada.
+
+### De qué se entera la agencia, y por dónde
+
+La pregunta de Dorel del 30 de noviembre de 2026 —«¿de esto me llega un
+Telegram?»— tiene que poderse contestar sin leer seis ficheros. Esto es **todo**
+lo que sale hacia la agencia, medido contra `functions:list --json` y el
+manifiesto, no contado a ojo:
+
+| Qué pasa | Correo | Telegram | Lo manda |
+|---|---|---|---|
+| pre-reserva nueva en la web | sí | **sí**, desde el 30 nov 2026 | `createBookingRequest` |
+| formulario de contacto | sí | no | `createContactRequest` |
+| el cliente **firma** el contrato | no | **sí**, desde el 30 nov 2026 | `signContract` |
+| la pasarela **aprueba** un cobro | no | sí | `redsysNotificationWebhook` |
+| cobro aprobado **sin fila** que lo reciba | no | **sí**, desde el 30 nov 2026 | `redsysNotificationWebhook` |
+| mañana vence un alquiler | no | sí, 10:00 | `sendReturnReminders` |
+| el resumen de mañana | sí, 9:00 | no | `sendDailyDigest` |
+
+⚠️ **Los tres avisos nuevos son el MISMO agujero tapado tres veces**, y la
+frase con la que nació el primero vale para todos: *«hasta que no vea el email o
+entre no me entero»*. Las tres functions son **públicas** —las dispara un
+desconocido o un cliente desde su móvil, a cualquier hora—, las tres eran lo
+único que sabía que algo había pasado, y lo que dejaban era un correo, una línea
+de log y nada.
+
+⚠️ **Lo que NO avisa, y es deliberado:** un cobro **denegado** (no mueve
+dinero), una **devolución** aprobada —anunciar «cobro recibido» cuando el dinero
+sale contaría al revés lo que pasó—, una fila ya `paid` (es la idempotencia que
+evita avisar dos veces del mismo cobro) y `refundRedsysPayment`, que la lanza una
+persona con permiso `refundPayments` y por tanto ya lo sabe.
+
+⚠️ **Y el correo del contrato firmado no es un aviso**: va **al cliente**, con el
+PDF adjunto y sin copia para la agencia, y lo manda una persona pulsando un
+botón — decisión expresa de Dorel («lo envía una persona»). Ver «Al cliente le
+escriben DOS correos».
+
+⚠️ **Los cuatro mensajes se componen SEPARADOS del envío y tienen tests**
+(`alerts/telegram.ts`, y `alerts/return-reminder.ts` el de las 10:00, que además
+redacta el texto del cliente). El patrón de fallo que más se repite aquí es el
+código que se escribe y nunca se ejecuta, y un mensaje que solo se puede ver
+mandándolo es un mensaje que nadie mira. El detalle de cada uno, en
+[docs/avisos-telegram.md](docs/avisos-telegram.md).
+
+⚠️ **Y el token de Telegram se monta en CINCO functions.** Las tres nuevas más
+`sendReturnReminders` y su vista previa. Un secret que existe en Secret Manager
+y no aparece en el `secrets: [...]` de su function **no se monta en el runtime**:
+`avisarPorTelegram()` lo toma por «no configurado», escribe una línea de `info` y
+sigue. Despliegue en verde y ningún aviso nunca. Se comprueba en el manifiesto
+mirando `secretEnvironmentVariables` — y **no** buscando «TELEGRAM» en el JSON de
+`functions:list`, porque `TELEGRAM_CHAT_ID` viaja en el `.env` a todo lo que se
+despliegue y sale en 17 de 40 functions en desarrollo.
 
 ### El aviso de las 10:00: el WhatsApp de la prórroga, ya escrito
 

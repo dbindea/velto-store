@@ -94,8 +94,26 @@ export function appliedPaidAmount(
   dsAmountCents: string | number | undefined | null
 ): number {
   const yaCobrado = roundMoney(payment.paidAmount ?? 0);
-  const n = Number(dsAmountCents);
-  const cobradoAhora =
-    Number.isFinite(n) && n > 0 ? roundMoney(n / 100) : outstandingAmount(payment);
+  const cobradoAhora = eurosDeDsAmount(dsAmountCents) ?? outstandingAmount(payment);
   return roundMoney(yaCobrado + cobradoAhora);
+}
+
+/**
+ * Los euros que dice un aviso de la pasarela, o `null` si no trae importe.
+ *
+ * ⚠️ **`Ds_Amount` viene en CÉNTIMOS**, y ése es todo el motivo de que esto sea
+ * una función y no un `/100` escrito donde haga falta: el mismo valor lo leen
+ * ahora el cálculo de lo cobrado y el aviso de un pago huérfano, y una segunda
+ * división suelta es cómo un aviso acaba anunciando **5.000 €** de un cobro de
+ * cincuenta.
+ *
+ * `null` y no `0` cuando no se puede leer: son dos cosas distintas —«el aviso no
+ * trae importe» y «el importe es cero»— y quien llama decide qué hacer con cada
+ * una. `appliedPaidAmount()` se cae a lo pendiente; el aviso se calla la cifra.
+ */
+export function eurosDeDsAmount(
+  dsAmountCents: string | number | undefined | null
+): number | null {
+  const n = Number(dsAmountCents);
+  return Number.isFinite(n) && n > 0 ? roundMoney(n / 100) : null;
 }

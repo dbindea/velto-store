@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   appliedPaidAmount,
   chargeAccepted,
+  eurosDeDsAmount,
   isRefundNotification,
   outstandingAmount
 } from './redsys-charge-core';
@@ -101,5 +102,56 @@ describe('appliedPaidAmount — suma lo cobrado, no pisa con el total', () => {
 
   it('redondea al céntimo', () => {
     expect(appliedPaidAmount({ amount: 108.9, paidAmount: 50 }, '5890')).toBe(108.9);
+  });
+});
+
+/**
+ * ⚠️ **El aviso de la pasarela trae los CÉNTIMOS**, y desde el 30 de noviembre
+ * de 2026 ese importe lo lee también el aviso de Telegram de un cobro huérfano.
+ * Una segunda división suelta es cómo ese aviso acabaría anunciando 5.000 € de
+ * un cobro de cincuenta, así que la conversión vive aquí y se prueba aquí.
+ */
+describe('eurosDeDsAmount — céntimos a euros, y null cuando no hay importe', () => {
+  it('pasa de céntimos a euros', () => {
+    expect(eurosDeDsAmount('5000')).toBe(50);
+    expect(eurosDeDsAmount(32695)).toBe(326.95);
+    expect(eurosDeDsAmount('1')).toBe(0.01);
+  });
+
+  /**
+   * `null` y no `0`: son dos cosas distintas —«el aviso no trae importe» y «el
+   * importe es cero»— y quien llama decide. El aviso se calla la cifra; el
+   * cálculo de lo cobrado se cae a lo pendiente, que es lo que ya probaba el
+   * test de arriba.
+   */
+  /**
+   * ⚠️ **Las dos funciones son correctas y contestan cosas DISTINTAS**, y
+   * confundirlas costó seis semanas de avisos con la cifra inflada: el aviso de
+   * Telegram usaba `appliedPaidAmount()`, que es el **acumulado de la fila**
+   * —correcto para `update.paidAmount`—, cuando lo que un aviso tiene que decir
+   * es lo que el banco **acaba de cargar**.
+   *
+   * Es la clase de fallo que un test de función pura no caza, porque las dos
+   * pasan sus tests: lo equivocado era la llamada. Así que lo que se fija aquí
+   * es la **diferencia**, al lado de las dos, con el caso real que las separa.
+   */
+  it('NO es lo mismo que el acumulado de la fila, y por eso existe', () => {
+    const fila = { amount: 50, paidAmount: 20, pendingAmount: 30 };
+
+    // A la pasarela se le pidieron 30 € y el banco cargó 30 €.
+    expect(outstandingAmount(fila)).toBe(30);
+    expect(eurosDeDsAmount('3000')).toBe(30);
+
+    // La fila queda saldada en 50: eso es lo que se guarda, no lo que se anuncia.
+    expect(appliedPaidAmount(fila, '3000')).toBe(50);
+  });
+
+  it('lo que no se puede leer es null, no cero', () => {
+    expect(eurosDeDsAmount('')).toBeNull();
+    expect(eurosDeDsAmount(undefined)).toBeNull();
+    expect(eurosDeDsAmount(null)).toBeNull();
+    expect(eurosDeDsAmount('cero')).toBeNull();
+    expect(eurosDeDsAmount('0')).toBeNull();
+    expect(eurosDeDsAmount(-100)).toBeNull();
   });
 });

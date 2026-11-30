@@ -15,6 +15,54 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 30 de noviembre de 2026 — los tres avisos que faltaban
+
+Dorel preguntó tres cosas: si le llega un Telegram cuando entra una pre-reserva,
+cuando un cliente firma un contrato y cuando entra un pago por el TPV. Medido
+antes de tocar nada: **correo pero no Telegram** la primera, **nada en absoluto**
+la segunda, y la tercera **sí, pero solo si el banco aprueba** — que es por lo
+que no había visto ninguno en producción: el único paso real por la pasarela fue
+la denegación a propósito del 9 de noviembre.
+
+Cerrada **N-48**: los tres avisos que faltaban, más uno que no se había pedido y
+era el más caro de no tener.
+
+- **Pre-reserva nueva** → `createBookingRequest`. El correo ya salía; faltaba el
+  pitido, y detrás de una pre-reserva hay una persona esperando una llamada con
+  un precio que caduca.
+- **Contrato firmado** → `signContract`. No avisaba **nada**: ni correo, ni
+  Telegram, ni un trigger. Lo único que quedaba era una línea de log, y el correo
+  con el contrato firmado lo manda una persona pulsando un botón.
+- **Cobro aprobado SIN FILA a la que aplicarlo** → el mismo webhook. Éste no
+  estaba en la lista de Dorel y es el único camino del sistema por el que puede
+  haber **un cargo real en una tarjeta sin nada en la aplicación que lo cuente**:
+  se guardaba en `redsysOrphanNotifications` y no sonaba nada. Es la forma exacta
+  del cobro que se perdió el 4 de septiembre de 2026 (F-32).
+
+Cerrada **N-43**: el aviso de cobro ya lleva el salto a la ficha. Se cerró por
+coherencia, no por capricho — con dos avisos nuevos llevando enlace, dejar el
+tercero sin él es justo la divergencia entre piezas hermanas que esta casa evita.
+
+⚠️ **Y salieron DOS fallos de fecha en el correo de la pre-reserva, ninguno de
+los dos pedido.** El correo a la agencia anunciaba la devolución **un día tarde**
+—en el cuerpo y en el asunto— porque usaba `returnDate`, que es el fin
+**exclusivo** de la ventana de `widenToFullDays()`; y la hora del precio
+garantizado **una hora antes**, por imprimirla con `getHours()`, que en una Cloud
+Function es UTC. El primero es el mismo fallo que ya le costó un día al asistente
+el 3 de octubre, arreglado allí y no aquí. Ese renderizador **no tenía ni un
+test**; ahora tiene ocho, cada uno con su control.
+
+⚠️ **Lo que NO se hizo, y es una decisión:** el aviso de la firma **no dice lo
+que falta por cobrar**. Después de firmar queda siempre el resto del alquiler, así
+que la línea saldría en casi todos los avisos; y `pendienteDeCobro()` excluye la
+**fianza** a propósito, mientras lo que impide entregar son las dos cosas. Un
+«Pendiente de cobro: 250 €» que no cuenta la fianza se lee como «cobro eso y
+entrego». Hay un test que fija la decisión.
+
+Sigue abierta **N-44** (el webhook de cobro no manda correo), que es la otra
+mitad: Telegram es el pitido, el correo es el registro que se puede buscar dentro
+de seis meses.
+
 ## Estado a 27 de noviembre de 2026 — el aviso por la mañana y la entrega a crédito
 
 Cerrada **M-71**: `sendReturnReminders` sale a las **10:00** de Madrid y no a las
@@ -653,13 +701,21 @@ La salida limpia: generar el recibo cuando el webhook confirma el cobro, y
 devolver su enlace `/d/c…` —que tiene su propio secreto— en la respuesta de
 `getPaymentCheckout` **solo cuando el pago está `paid`**.
 
-### ⬜ N-43 · El aviso de Telegram no lleva enlace a la solicitud
+### ✅ N-43 · El aviso de cobro ya lleva enlace a la ficha — hecho el 30 de noviembre de 2026
 
-Hoy lleva la referencia dentro, en `<code>`, que en Telegram se copia tocándola.
-Falta el salto directo a `/booking-requests/:id`. El enlace profundo ya
-sobrevive al login desde el 29 de septiembre (`?returnUrl=`), así que es poco
-trabajo. Lo compone `mensajeCobro()` en `functions/src/alerts/telegram.ts`, que
-es pura y tiene tests.
+Llevaba la referencia en `<code>`, que en Telegram se copia tocándola —y sigue
+estando, porque es lo que se teclea en el buscador—; lo que faltaba era no tener
+que buscar. `mensajeCobro()` recibe ahora el **id** de la solicitud o de la
+reserva y pinta «Ver la solicitud» o «Ver la reserva».
+
+⚠️ **Son los ids y no la referencia:** `P-4K7M9X` se dicta por teléfono y no es
+una dirección. En la práctica son excluyentes —una señal pagada desde la web
+tiene solicitud y aún no tiene reserva—, y sin `VELTO_PUBLIC_BASE_URL` no se
+pinta ningún enlace, igual que en los otros tres avisos.
+
+Se cerró **por coherencia**: el mismo día nacieron dos avisos con enlace, y
+dejar el tercero sin él es la divergencia entre piezas hermanas que este
+proyecto evita a propósito.
 
 ### ⬜ N-44 · El webhook de cobro no manda correo
 
@@ -692,6 +748,50 @@ dejaría sin aviso —**para siempre y sin ruido**— a quien no complete los pa
 estado del 7 de noviembre, arriba: una consulta de rango sobre una fecha de
 reserva no devuelve nada, porque está guardada como mapa. Arreglado con la misma
 pieza que usa el aviso nuevo.
+
+### ✅ N-48 · Los tres avisos de Telegram que faltaban — hecho el 30 de noviembre de 2026
+
+Lo preguntó Dorel ese día, y la respuesta medida era: de una **pre-reserva** solo
+correo, de una **firma** nada en absoluto, y de un **cobro** sí pero solo si el
+banco aprueba. Los tres eran el mismo agujero: las tres functions son públicas
+—las dispara un desconocido o un cliente desde su móvil, a cualquier hora—, las
+tres eran lo único que sabía que algo había pasado, y lo que dejaban era un
+correo, una línea de log y nada.
+
+Añadidos `mensajeSolicitud()`, `mensajeContratoFirmado()` y
+`mensajeCobroHuerfano()` en `functions/src/alerts/telegram.ts`, los tres puros y
+con tests. Enganchados en `createBookingRequest`, `signContract` y
+`redsysNotificationWebhook`, cada uno **después** de la escritura que tiene que
+sobrevivir y en su propio `try`.
+
+Cinco decisiones que conviene no deshacer sin leerlas:
+
+- **El plazo baja a 4 s donde hay una PERSONA esperando** —la firma y la
+  pre-reserva—, y se queda en 8 para el webhook y el programador. Las dos
+  functions con alguien delante tienen un límite propio de 60 s: ocho segundos
+  más de una petición colgada pueden pasarse de ahí, y entonces el cliente ve un
+  **error de una firma que sí se guardó** — y vuelve a firmar, que contesta «el
+  contrato ya está firmado».
+- **Se ESPERA el aviso, no se lanza y se olvida.** Un `void` sin `await` parece
+  lo considerado y es lo que hace que no llegue: el contenedor puede congelarse
+  en cuanto se contesta, y el trabajo pendiente se descarta sin un error en
+  ninguna parte.
+- **El huérfano solo avisa si el banco APROBÓ.** Un huérfano denegado no mueve un
+  céntimo y no pide ninguna acción: avisar de él sería el aviso que enseña a no
+  leer los demás.
+- **El aviso de la firma no habla de dinero**, y hay un test que lo fija. El
+  motivo está en el estado del 30 de noviembre, arriba.
+- **La firma avisa si el sello digital FALLÓ**, que es un fallo que hasta ahora
+  solo quedaba en el log: el PDF sale sin la línea «Firmado digitalmente» y nada
+  lo decía. La pregunta es si se **intentó y falló**, no si está configurado.
+
+⚠️ **Y el aviso de la pre-reserva está probado de punta a punta en desarrollo**
+(solicitud `P-YTP6TY`, creada contra `dev.veltorent.com`), con los logs limpios de
+las cuatro líneas de fallo que el transporte escribe. El de la firma está probado
+al nivel de la composición y del despliegue, **no recorrido**: fabricar un
+contrato para firmarlo deja en `contracts` un documento que `firestore.rules` no
+deja borrar ni al administrador. Se recorre la próxima vez que se firme uno en
+desarrollo.
 
 ### ⬜ M-63 · Las masas de `.humo` conservan `blur(60px)` aunque ya no se muevan
 

@@ -48,11 +48,12 @@ import { defineSecret } from 'firebase-functions/params';
 import { FUNCTIONS_REGION } from './global-options';
 import { firestore } from './admin-guard';
 import { companyConfig } from './company-config';
-import { webBaseUrl } from './public-url';
+import { publicBaseUrl, webBaseUrl } from './public-url';
 import { paymentConceptI18nKey, paymentConceptText } from './payment-concept';
 import {
   appliedPaidAmount,
   chargeAccepted,
+  eurosDeDsAmount,
   isRefundNotification,
   outstandingAmount
 } from './redsys-charge-core';
@@ -584,6 +585,44 @@ export const redsysNotificationWebhook = onRequest(
       } catch (err) {
         console.error('Failed to record orphan notification', err);
       }
+
+      /**
+       * Y se avisa, que es lo que faltaba.
+       *
+       * ⚠️ **Guardarlo no es enterarse.** `redsysOrphanNotifications` existe
+       * desde F-32 precisamente para que un cobro así deje rastro, pero es una
+       * colección sin pantalla: solo la mira quien ya sospecha que falta
+       * dinero, y para entonces el cliente ha llamado. De todos los caminos de
+       * este webhook, éste es el único en el que puede haber un cargo real en
+       * una tarjeta **sin nada en la aplicación que lo cuente**.
+       *
+       * ⚠️ **Solo si el banco APROBÓ.** Un huérfano denegado no mueve un
+       * céntimo y no pide ninguna acción; avisar de él sería el aviso que
+       * enseña a no leer los demás. Y la pregunta se hace aquí porque la rama
+       * se va con un `return` mucho antes de donde se calcula `isApproved`.
+       */
+      if (!isRefundNotification(parsed) && chargeAccepted(parsed.Ds_Response)) {
+        try {
+          const { mensajeCobroHuerfano, avisarPorTelegram } = await import('./alerts/telegram');
+          const importe = eurosDeDsAmount(parsed.Ds_Amount);
+          await avisarPorTelegram(
+            mensajeCobroHuerfano({
+              pedido: order,
+              // `null` es «el aviso no trae importe», y entonces el mensaje se
+              // calla la cifra en vez de escribir 0,00 €.
+              ...(importe !== null ? { importe } : {}),
+              ...(parsed.Ds_AuthorisationCode
+                ? { autorizacion: String(parsed.Ds_AuthorisationCode) }
+                : {})
+            }),
+            TELEGRAM_BOT_TOKEN.value(),
+            process.env.TELEGRAM_CHAT_ID
+          );
+        } catch (err) {
+          console.warn('No se pudo avisar del cobro huérfano', err);
+        }
+      }
+
       // Se confirma igualmente para que Redsys no reintente indefinidamente.
       res.status(200).send('OK');
       return;
@@ -702,15 +741,47 @@ export const redsysNotificationWebhook = onRequest(
         }
 
         await avisarPorTelegram(
-          mensajeCobro({
-            // Lo que de verdad cobró el banco, no lo que la fila pedía.
-            importe: appliedPaidAmount(payment, parsed.Ds_Amount),
-            concepto: paymentConceptText(payment, 'es', 'Cobro'),
-            completo: update.status === 'paid',
-            ...(referencia ? { referencia } : {}),
-            ...(payment.payerName ? { pagador: String(payment.payerName) } : {}),
-            ...(payment.notes ? { vehiculo: String(payment.notes) } : {})
-          }),
+          mensajeCobro(
+            {
+              /**
+               * ⚠️ **Lo que cargó el banco AHORA, no el acumulado de la fila.**
+               * Esto decía `appliedPaidAmount(payment, parsed.Ds_Amount)` desde
+               * que nació el aviso, y esa función devuelve **lo ya cobrado más
+               * lo de ahora** —es correcta para `update.paidAmount`, que es para
+               * lo que se escribió, y es la cifra equivocada para un aviso—.
+               *
+               * El caso no es raro: es justo el que `outstandingAmount()` existe
+               * para cubrir. Una fila de 50 € con 20 € cobrados en efectivo
+               * lleva **30** a la pasarela, el banco carga 30, y el aviso decía
+               * «Cobro recibido · 50,00 €». Veinte euros de más en la única
+               * cifra que contesta «¿cuánto dinero ha entrado?», y en la
+               * dirección que infla lo cobrado.
+               *
+               * `Ds_Amount` viaja **firmado**, así que es lo único que no se
+               * puede falsear. Si el aviso no lo trae, se cae a lo que se le
+               * pidió a la pasarela —lo pendiente antes de esta escritura—, que
+               * es el mismo respaldo que usa `appliedPaidAmount()` y la única
+               * inferencia honesta disponible.
+               *
+               * Y no se pierde nada: si la fila quedó saldada lo dice
+               * `completo`, y el acumulado está en la ficha, a un toque del
+               * enlace.
+               */
+              importe: eurosDeDsAmount(parsed.Ds_Amount) ?? outstandingAmount(payment),
+              concepto: paymentConceptText(payment, 'es', 'Cobro'),
+              completo: update.status === 'paid',
+              ...(referencia ? { referencia } : {}),
+              ...(payment.payerName ? { pagador: String(payment.payerName) } : {}),
+              ...(payment.notes ? { vehiculo: String(payment.notes) } : {}),
+              // N-43: el salto a la ficha, para no tener que buscar la
+              // referencia a mano. Son excluyentes en la práctica.
+              ...(payment.bookingRequestId
+                ? { solicitudId: String(payment.bookingRequestId) }
+                : {}),
+              ...(payment.reservationId ? { reservaId: String(payment.reservationId) } : {})
+            },
+            publicBaseUrl()
+          ),
           TELEGRAM_BOT_TOKEN.value(),
           process.env.TELEGRAM_CHAT_ID
         );

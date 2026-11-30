@@ -1,10 +1,19 @@
-# Traspaso de sesión — 27 de noviembre de 2026
+# Traspaso de sesión — 30 de noviembre de 2026
 
 > Pégalo entero al abrir la sesión nueva. Está escrito para alguien que **no ha
 > visto nada de lo anterior**: dice dónde estamos, qué NO tocar, y cómo entra el
 > trabajo a partir de ahora.
 >
-> **Orden de lectura:** **§ 2 septvicies**, que es lo último que pasó (27 de
+> **Orden de lectura:** **§ 2 octovicies**, que es lo último que pasó (30 de
+> noviembre: tres preguntas de Dorel sobre qué le avisa por Telegram, y la
+> respuesta medida — de una pre-reserva solo correo, de una **firma nada en
+> absoluto**, y del cobro sí pero solo si el banco aprueba. Se construyeron los
+> tres que faltaban más uno que nadie había pedido: un **cobro aprobado que no
+> cuadra con ninguna fila**, que es el único camino por el que puede haber un
+> cargo en una tarjeta sin nada en la aplicación que lo cuente. Y por el camino
+> salieron **dos fallos de fecha** en el correo de la pre-reserva: la devolución
+> un día tarde —el mismo fallo que ya costó un día en el asistente— y la hora del
+> precio en UTC); después **§ 2 septvicies** (27 de
 > noviembre: el recordatorio de la prórroga movido a las **10:00** en los dos
 > entornos y diciendo ya lo que falta cobrar, el saludo del cliente que
 > **dependía del `cron` sin decirlo**, la entrega a crédito —que resultó estar ya
@@ -37,10 +46,12 @@
 > no hay frontend que publicar—; y luego **§ 5**, con los huecos que
 > solo puede cerrar Dorel.
 >
-> ⚠️ **Al cerrar el 9 de noviembre no queda NADA por desplegar:** `master` está
-> en `0c37f1a` con **todo el código** del día, el árbol está limpio y `develop`
-> lleva por encima **solo documentación**. Producción sigue con **35**
-> functions y ninguna de la AEAT. Lo que falta es de Dorel y está en § 5.
+> ⚠️ **Al cerrar el 30 de noviembre lo que falta por desplegar son TRES
+> functions a producción**, y están dichas en § 2 ter:
+> `createBookingRequest`, `signContract` y `redsysNotificationWebhook`, con los
+> tres avisos nuevos de Telegram. **Desarrollo ya las tiene.** No hay frontend
+> que publicar: el cambio es todo de `functions/`. Producción sigue con **35**
+> functions y ninguna de la AEAT. Lo que falta aparte es de Dorel y está en § 5.
 >
 > ✅ **Y los dos avisos programados ya han corrido SOLOS.** Medido el 9 de
 > noviembre: `sendReturnReminders` se disparó en **producción** el día 8 a las
@@ -3164,7 +3175,178 @@ todos → forest **3,66** y ocean **3,49**; lo que quedó —`--teal-700` en cla
 
 ---
 
+## 2 octovicies. El 30 de noviembre — tres preguntas sobre avisos, y lo que había detrás
+
+Dorel preguntó tres cosas, no pidió nada: *«cuando recibo una pre-reserva,
+recibo también un mensaje telegram? cuando firman un contrato, recibo también
+telegram? si no hay que armarlo para recibir. cuando se realiza un pago tpv
+recibo también un aviso telegram? hay que hacerlo»*.
+
+Lo primero fue **medirlo**, porque `docs/avisos-telegram.md` describía dos avisos
+y el documento no vale como medida:
+
+| | Lo que había | Lo que se midió |
+|---|---|---|
+| pre-reserva | correo a la agencia | **no hay Telegram**: `createBookingRequest` ni montaba el secret del bot |
+| contrato firmado | nada | **nada en absoluto**: ni correo, ni Telegram, ni trigger — solo una línea de log |
+| cobro por el TPV | aviso de Telegram | **sí, pero solo si el banco APRUEBA** |
+
+⚠️ **Y la tercera explica por qué no había visto ninguno.** El aviso de cobro
+existe desde el 18 de octubre, y el único paso real por la pasarela de producción
+fue la **denegación a propósito** del 9 de noviembre — que no avisa, por diseño.
+O sea que la respuesta a «¿me llega?» era «sí, y todavía no ha habido ocasión».
+
+### Lo que sí hay medido: el canal funciona, y en producción
+
+Esto era lo que de verdad había que comprobar antes de construir encima, y se
+hizo **sin imprimir ningún secreto**:
+
+- `TELEGRAM_BOT_TOKEN` existe en los **dos** proyectos, con 46 caracteres y forma
+  `id:secreto`. El relleno en blanco que este documento y `telegram.ts` seguían
+  describiendo **ya no está** — y se podía haber deducido: `sendReturnReminders`
+  se desplegó a producción el 7 de noviembre declarando ese secret, y el CLI
+  valida los del codebase entero antes de subir nada.
+- `getMe` contesta `ok` con los dos: `@VeltoDevBot` y `@VeltoMobilityBot`.
+- ⚠️ **`getChat` también**, que es el fallo que nadie había comprobado: un bot
+  **no puede escribirle a quien no lo haya arrancado**, así que el de producción
+  podía tener el token perfecto y fallar con un 403 el día del primer cobro.
+- Y hay un **envío real y automático**: `sendReturnReminders` de producción
+  registró `{"enviados":1}` el 27 de noviembre, y esa cifra solo sube cuando la
+  API de Telegram acepta el mensaje.
+
+⚠️ **Del aviso de cobro no hay ni puede haber evidencia en los logs**, y conviene
+saberlo antes de concluir que no funciona: `redsys.ts` no tiene **una sola**
+llamada a `logger`, así que el camino de éxito no escribe nada. Solo se vería un
+fallo, y no hay ninguno en ningún entorno.
+
+### Los tres avisos que faltaban, y el cuarto que nadie había pedido
+
+Los tres primeros son el **mismo agujero tapado tres veces**: las tres functions
+son públicas —las dispara un desconocido o un cliente desde su móvil, a cualquier
+hora—, las tres eran lo único que sabía que algo había pasado, y lo que dejaban
+era un correo, una línea de log y nada.
+
+El cuarto no estaba en la lista y es el más caro de no tener: **un cobro aprobado
+que no cuadra con ninguna fila**. Se guardaba en `redsysOrphanNotifications` y no
+sonaba nada — una colección sin pantalla, que solo se mira cuando alguien ya
+sospecha que falta dinero. Es la forma exacta del cobro real que se perdió el 4 de
+septiembre (F-32), y el único camino del sistema por el que puede haber **un cargo
+en una tarjeta sin nada en la aplicación que lo cuente**.
+
+Cinco decisiones que no son adorno:
+
+1. ⚠️ **El plazo baja a 4 s donde hay una PERSONA esperando** —la firma y la
+   pre-reserva— y se queda en 8 para el webhook y el programador. Las dos
+   functions con alguien delante tienen un límite propio de **60 s**: una firma
+   lenta —arranque en frío, PDF, sellado— más ocho segundos de una petición
+   colgada puede pasarse de ahí, y entonces el cliente ve un **error de una firma
+   que sí se guardó**; lo siguiente que hace es volver a firmar, y eso contesta
+   «el contrato ya está firmado».
+2. ⚠️ **Se ESPERA el aviso.** Un `void` sin `await` parece lo considerado y es lo
+   que hace que no llegue: el contenedor puede congelarse en cuanto se contesta a
+   la llamada, y el trabajo pendiente se descarta sin un error en ninguna parte.
+3. ⚠️ **El huérfano solo avisa si el banco aprobó.** Uno denegado no mueve un
+   céntimo ni pide ninguna acción: avisar de él sería el aviso que enseña a no
+   leer los demás.
+4. ⚠️ **El aviso de la firma NO dice lo que falta por cobrar**, y hay un test que
+   lo fija. Después de firmar queda siempre el resto, así que la línea saldría en
+   casi todos; y `pendienteDeCobro()` excluye la **fianza** a propósito, mientras
+   lo que impide entregar son las dos cosas. «Pendiente de cobro: 250 €» sin
+   contar la fianza se lee como «cobro eso y entrego»: media verdad sobre dinero.
+5. ⚠️ **La firma avisa si el sello digital FALLÓ.** `signContract` guarda sin
+   sellar antes que perder la firma del cliente —y hace bien—, pero eso se
+   quedaba en el log: el PDF sale sin la línea «Firmado digitalmente» y nada lo
+   decía. La pregunta es si se **intentó y falló**, no si está configurado.
+
+Y uno de coherencia: **N-43**, el enlace a la ficha en el aviso de cobro, que
+llevaba meses en la lista. Con dos avisos nuevos llevando enlace, dejar el tercero
+sin él es la divergencia entre piezas hermanas que este proyecto evita a propósito.
+
+### Lo que salió por el camino: el correo de la pre-reserva llevaba DOS fallos de fecha
+
+Ninguno pedido, los dos en el aviso por el que preguntaba:
+
+- ⚠️ **La devolución, un día tarde** — en el cuerpo **y en el asunto**. Usaba
+  `returnDate`, que es el fin **exclusivo** de la ventana de `widenToFullDays()`:
+  una solicitud del 2 al 9 se guarda con `returnDate = día 10 a las 00:00`. Es
+  **el mismo fallo** que le costó un día al asistente el 3 de octubre, arreglado
+  allí y no aquí.
+- ⚠️ **La hora del precio garantizado, una hora antes**, por imprimirla con
+  `getHours()` — que en una Cloud Function es UTC. Es justo el fallo que el
+  encabezado de `zona.ts` cuenta que descuadró una pre-reserva de punta a punta:
+  se arregló el instante que se guarda y no la pieza que lo pinta.
+
+Ese renderizador **no tenía ni un test**. Ahora tiene ocho, y cada uno afirma
+además lo que decía la versión anterior: sin ese control habrían pasado igual sin
+arreglar nada.
+
+⚠️ **Y CLAUDE.md llevaba la frase que lo hacía invisible:** decía que `returnDate`
+son «las 23:59:59.999». Esa frase ya había hecho que el test del asistente diera
+por buena una forma que el backend no escribe — o sea que **el comentario
+sobrevivió al fallo que describía mal**. Corregida, con el aviso de que la forma
+del dato se lee en `widenToFullDays()` y no en la documentación.
+
+### Dos sorpresas de herramienta, por si vuelven
+
+- ⚠️ **`Intl` ignora `'2-digit'` cuando le pides SOLO día y mes**: `es-ES`
+  resuelve el patrón a `d/M` y devuelve `2/11`. Con el año dentro sí rellena, así
+  que la misma opción se comporta distinto según lo que la acompañe. Lo cazó el
+  test del correo al compararlo con lo que se imprimía antes.
+- ⚠️ **`/tmp` no es el mismo sitio para Git Bash y para Node** en esta máquina:
+  aquel lo mapea a la carpeta temporal del usuario y Node lo lee como `C:\tmp`,
+  que no existe. Un `curl -o /tmp/x.json` seguido de un `node -e require('/tmp/x.json')`
+  falla con «Cannot find module» y **parece que el fichero no se creó**.
+- ⚠️ **El MCP de Firestore no se puede usar hoy**: contesta «The requested
+  'read_time' cannot be in the future». Para leer Firestore hay que ir por otra
+  vía; el visor de **logs** del MCP sí funciona, pero solo contra el proyecto
+  activo (desarrollo).
+
+### Verificación
+
+- `npx tsc --noEmit` limpio; la suite de functions en **888 tests / 37 ficheros**,
+  todos pasando (incluido `arranque.spec.ts`, que comprueba que los imports
+  perezosos nuevos resuelven).
+- El **manifiesto de descubrimiento** sigue dando **40** functions —no se ha
+  creado ninguna— y `TELEGRAM_BOT_TOKEN` se monta ahora en **cinco**:
+  `createBookingRequest`, `signContract`, `redsysNotificationWebhook`,
+  `sendReturnReminders` y `previewReturnReminders`.
+- ⚠️ **El aviso de la pre-reserva está recorrido de punta a punta en
+  desarrollo**: solicitud **`P-YTP6TY`** creada con un `POST` real a
+  `dev.veltorent.com/api/solicitud`, con los logs limpios de las cuatro líneas de
+  fallo que escribe el transporte.
+- ⚠️ **El de la firma NO está recorrido**, y se dice en vez de darlo por hecho:
+  fabricar un contrato para firmarlo deja en `contracts` un documento que
+  `firestore.rules` **no deja borrar ni al administrador**. Queda cubierto por los
+  tests de composición, por el secret montado en lo desplegado y por el mismo
+  transporte que acaba de probarse en vivo. Se recorre la próxima vez que se firme
+  un contrato en desarrollo.
+
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
+
+⚠️ **A 30 de noviembre de 2026, al cerrar: desarrollo SÍ, producción PENDIENTE —
+y no hay frontend.** Todo el cambio del día vive en `functions/`, así que el CI
+no tiene nada que publicar.
+
+- **Desarrollo, hecho.** `createBookingRequest`, `signContract` y
+  `redsysNotificationWebhook` con los tres avisos nuevos. Comprobado en lo
+  desplegado y no en el fuente: las **cinco** functions que montan
+  `TELEGRAM_BOT_TOKEN` lo tienen en la **última versión** del secret (v3), y
+  `velto-store` sigue con **40**.
+- **Producción, las mismas tres.** Van por nombre y en una sola tanda —son tres,
+  dentro de lo que la cuota aguanta—:
+
+```bash
+npx firebase deploy --only functions:createBookingRequest,functions:signContract,functions:redsysNotificationWebhook --project prod
+```
+
+  ⚠️ **No cambian la FORMA de ninguna respuesta**, así que el orden contra el
+  frontend da igual: lo único que se añade es un mensaje de Telegram y, en el
+  correo de la pre-reserva, dos fechas que ahora son ciertas. La regla de «la
+  function que cambia la forma va después del frontend» no aplica aquí.
+
+  ⚠️ **Y el secret ya existe en producción con la forma buena**, medido ese día,
+  así que el despliegue no se va a caer por el aviso que da este documento sobre
+  declarar un secret que no existe.
 
 ⚠️ **A 27 de noviembre de 2026, al cerrar: las functions SÍ, el frontend NO.**
 

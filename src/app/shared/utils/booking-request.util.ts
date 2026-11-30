@@ -31,10 +31,19 @@ export function priceStillGuaranteed(r: BookingRequest, now: Date = new Date()):
  *
  * ⚠️ **El formulario de la web pide FECHAS, no horas**, y lo que se guarda es
  * la **ventana de disponibilidad**: `widenToFullDays()` la ensancha a días
- * completos, así que `pickupDate` son las 00:00 y `returnDate` las 23:59:59.
- * Eso es correcto para cruzarla con las reservas y **mentira** como hora de
- * entrega: la ficha decía «02/11/2026 – 09/11/2026» sin más, y al convertir
- * llevaba al asistente una recogida a las 00:00 y una devolución a las 23:59.
+ * completos, así que `pickupDate` son las 00:00 y `returnDate` es el **día
+ * siguiente a medianoche** — su fin es **EXCLUSIVO**. Eso es correcto para
+ * cruzarla con las reservas y **mentira** como fecha de entrega: la ficha decía
+ * «02/11/2026 – 09/11/2026» sin más, y al convertir llevaba al asistente una
+ * recogida de madrugada y una devolución un día tarde.
+ *
+ * > ⚠️ **Aquí ponía que `returnDate` eran «las 23:59:59», y es FALSO** — lo
+ * > corregido el 30 de noviembre de 2026. No es una imprecisión inocua: es la
+ * > frase que `requestReturnAt()` dice, treinta líneas más abajo, que hizo que
+ * > su propio test diera por buena una forma que el backend no escribe. O sea
+ * > que **el comentario sobrevivió al fallo que describía mal**, y volvió a
+ * > costar lo mismo en el correo de la pre-reserva, que anunciaba la devolución
+ * > un día tarde. La forma del dato se lee en `widenToFullDays()`.
  *
  * ⚠️ **Son las 10:00 desde el 6 de noviembre de 2026, y antes eran las 12:00.**
  * Lo pidió Dorel en una frase que no admite matices —«la hora por defecto de

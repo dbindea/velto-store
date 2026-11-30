@@ -90,6 +90,21 @@ import {
  */
 const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
 
+/**
+ * El bot que avisa de una pre-reserva nueva.
+ *
+ * ⚠️ **Lo mismo que el de arriba, y por eso está al lado:** declarado aquí,
+ * montado en el `secrets: [...]` de `createBookingRequest` y leído DENTRO del
+ * handler. Sin la segunda parte el aviso no sale y no se queja nadie —
+ * `avisarPorTelegram()` lo toma por «no configurado», que es lo correcto cuando
+ * de verdad no lo está.
+ *
+ * ⚠️ **Y solo en `createBookingRequest`.** Las otras diez functions de este
+ * fichero no avisan por Telegram, así que no lo montan: un secret declarado en
+ * una function que no lo usa es una dependencia de despliegue a cambio de nada.
+ */
+const TELEGRAM_BOT_TOKEN = defineSecret('TELEGRAM_BOT_TOKEN');
+
 const RESEND_API_URL = 'https://api.resend.com/emails';
 
 /** La colección de las solicitudes de la web. */
@@ -489,7 +504,7 @@ export const checkPublicAvailability = onRequest({ cors: false }, async (req: Re
  * bloqueable por cualquiera; mantener una cifra no quita inventario.
  */
 export const createBookingRequest = onRequest(
-  { cors: false, secrets: [RESEND_API_KEY] },
+  { cors: false, secrets: [RESEND_API_KEY, TELEGRAM_BOT_TOKEN] },
   async (req: Request, res: Response) => {
     cors(res, 'POST, OPTIONS');
     if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
@@ -679,6 +694,80 @@ export const createBookingRequest = onRequest(
        * mucho mayor. Misma regla que el sellado del contrato, que se guarda sin
        * sellar antes que perder la firma.
        */
+      /**
+       * El pitido, que es otra cosa que el correo.
+       *
+       * ⚠️ **El correo ya salía; lo que faltaba era enterarse.** Es el mismo
+       * motivo con el que Dorel pidió el aviso de cobro —«hasta que no vea el
+       * email o entre no me entero»— aplicado al evento de entrada: detrás de
+       * una pre-reserva hay una persona esperando una llamada y un precio que
+       * **caduca** (`priceGuaranteedUntil`). Pedido el 30 de noviembre de 2026.
+       *
+       * ⚠️ **En su propio `try`, no dentro del del correo.** Son dos canales
+       * independientes y el valor entero está en que no se tapen: con los dos en
+       * el mismo bloque, un fallo de Resend —una clave caducada, un 403 por el
+       * dominio— se llevaría por delante el aviso de Telegram, que es
+       * precisamente el que queda cuando el correo falla.
+       *
+       * ⚠️ **Y va DELANTE del correo, que es lo que lo hace de verdad
+       * independiente.** Dos `try` separados protegen del correo que **lanza**,
+       * no del que **no contesta**: el `fetch` a Resend no lleva plazo ninguno,
+       * así que una petición colgada se come los 60 s de esta function y lo que
+       * va detrás no llega a ejecutarse. Puesto después, el aviso que existe
+       * para «quedar cuando el correo falla» desaparecía justo en la forma de
+       * fallo más probable. Este tiene plazo propio de 4 s, así que lo que
+       * retrasa al correo está acotado; al revés no lo estaba.
+       *
+       * ⚠️ **Y ninguno de los dos puede tumbar la solicitud**, que ya está
+       * escrita: ver la nota de arriba.
+       */
+      try {
+        const { mensajeSolicitud, avisarPorTelegram } = await import('../alerts/telegram');
+        await avisarPorTelegram(
+          mensajeSolicitud(
+            {
+              id: ref.id,
+              referencia: reference,
+              cliente: name,
+              // Ya normalizado por `validateBookingRequest()`: dígitos con
+              // prefijo. No se vuelve a tocar.
+              telefono: phone,
+              coche: [raw['brand'], raw['model']].filter(Boolean).join(' '),
+              dias,
+              importe: precio.gross,
+              /*
+               * ⚠️ **Los instantes PEDIDOS, no la ventana guardada.** `ventana`
+               * se ensancha a días completos y su fin es **exclusivo** —el día
+               * siguiente a medianoche—, así que usarlo aquí anunciaría un día
+               * más de alquiler: es el fallo que le costó un día al asistente el
+               * 3 de octubre de 2026. Y formateado con `fechaHoraEnZona()`, la
+               * única autoridad para una fecha que lee una persona: esta
+               * function corre en UTC y un `getHours()` diría una hora menos.
+               */
+              recogida: fechaHoraEnZona(desde),
+              devolucion: fechaHoraEnZona(hasta),
+              ...(place ? { lugar: place } : {}),
+              ...(note ? { nota: note } : {})
+            },
+            publicBaseUrl()
+          ),
+          TELEGRAM_BOT_TOKEN.value(),
+          process.env.TELEGRAM_CHAT_ID,
+          /*
+           * ⚠️ **4 s y no 8, porque hay un visitante esperando.** Esta function
+           * tiene un plazo propio de 60 s y antes de contestar ya ha escrito la
+           * solicitud, generado el presupuesto en PDF y mandado hasta dos
+           * correos: ocho segundos más de una petición colgada podrían pasarse
+           * del límite, y entonces quien acaba de pedir que le llamen ve un
+           * error de una pre-reserva que **sí** se ha creado — y la manda otra
+           * vez. El aviso es el eslabón sacrificable, no al revés.
+           */
+          4000
+        );
+      } catch (error) {
+        logger.error('No se pudo avisar por Telegram de la solicitud', { id: ref.id, error });
+      }
+
       try {
         await avisarSolicitud(ref.id, solicitud);
       } catch (error) {
