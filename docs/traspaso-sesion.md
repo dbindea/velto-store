@@ -53,14 +53,31 @@
 > no hay frontend que publicar—; y luego **§ 5**, con los huecos que
 > solo puede cerrar Dorel.
 >
-> ⚠️ **Al cerrar el 30 de noviembre no queda NADA por desplegar.** Las tres
-> functions del día —`createBookingRequest`, `signContract` y
-> `redsysNotificationWebhook`, con los avisos nuevos de Telegram— están en los
-> **dos** entornos, medido con `functions:list --json`: producción sigue con
-> **35** functions, **ninguna** de la AEAT, y el secret del bot montado en
-> **cinco**. No hay frontend que publicar: el cambio es todo de `functions/` y
-> de comentarios. `develop` lleva el commit `fbd1809`; `master` sigue en
-> `0c37f1a` y **el merge es de Dorel**. Lo que falta aparte está en § 5.
+> ⚠️ **Al cerrar el 30 de noviembre por la tarde no queda NADA por desplegar.**
+> Las **nueve** functions de la segunda parte del día están en los **dos**
+> entornos —`generateContractPdf`, `getContractForSigning`,
+> `sendSignedContractEmail`, `documentLink`, `createBookingRequest`,
+> `createContactRequest`, `sendDailyDigest`, `previewDailyDigest` y
+> `generateQuotePdf`—, además de las tres de la mañana. Medido con
+> `functions:list --project prod --json`: producción sigue con **35** y
+> **ninguna** de la AEAT. **No hay frontend que publicar**: lo único que cambia
+> en `src/` son tres claves de i18n y la lista del auditor, y el bundle se
+> publica solo al hacer merge.
+>
+> ⚠️ **Y `storage.rules` NO se ha desplegado a propósito**: lo único que cambia
+> es un **comentario** —el que afirmaba en falso que la pantalla de firma no toca
+> Storage—, así que el fichero del repositorio y las reglas desplegadas difieren
+> solo en eso. Entra con el siguiente despliegue de reglas que haya por otro
+> motivo.
+>
+> `develop` lleva el commit `c5e9e77`; `master` sigue en `0c37f1a` y **el merge
+> es de Dorel**. Lo que falta aparte está en § 5.
+>
+> ⚠️ **Lo primero que el barrido borrará en producción es UN presupuesto, el 23
+> de diciembre de 2026** —el del 23 de septiembre, cumplidos sus 90 días—.
+> Medido con la vista previa en ensayo contra producción: 0 hoy, 0 el día 21, 1
+> el día 23 y los 7 el 1 de marzo. Dicho aquí para que nadie lo lea como una
+> pérdida de datos cuando pase.
 >
 > ✅ **Y los dos avisos programados ya han corrido SOLOS.** Medido el 9 de
 > noviembre: `sendReturnReminders` se disparó en **producción** el día 8 a las

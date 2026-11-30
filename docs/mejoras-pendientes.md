@@ -1029,6 +1029,12 @@ tiempo.»** Se borran a los **90 días**, con el suelo de lo que el papel promet
 El por qué de cada decisión —el plazo, el mecanismo, el borrado por generación y
 el modo de ensayo— está en CLAUDE.md, «Los documentos que no son el contrato».
 
+⚠️ **La primera vez que esto borre algo en producción será el 23 de diciembre de
+2026, y será UN presupuesto** —el del 23 de septiembre, cumplidos sus 90 días—.
+Medido con la vista previa en ensayo contra producción: 0 hoy, 0 el día 21, **1**
+el día 23 y los 7 el 1 de marzo. Queda escrito para que nadie lo lea como una
+pérdida de datos cuando pase.
+
 ⚠️ **Y esta entrada decía «tres carpetas en `quotes/`», que había envejecido**:
 medido el 30 de noviembre, producción tiene **7** y desarrollo **39**. El
 diagnóstico sí era bueno: esos PDF llevan dentro el nombre del cliente y su
