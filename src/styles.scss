@@ -239,6 +239,37 @@
    * calendario. Ahí está la identidad y moverlo cambiaría la marca.
    */
   --accent-strong: var(--teal-700);
+
+  /**
+   * La tinta sobre el relleno de marca: el botón primario, la entrada activa
+   * del menú, el avatar, el día elegido del calendario.
+   *
+   * ⚠️ **Es OSCURA, y es una decisión de Dorel del 1 de diciembre de 2026.** El
+   * blanco sobre `--teal-500` se quedaba en **3,10:1** —el peor par de la
+   * aplicación, en 42 sitios de texto pequeño— y solo había dos salidas:
+   * oscurecer el relleno o dejar de usar blanco encima. Eligió la segunda
+   * viendo las dos en pantalla, y es la que **no mueve ni un color de la
+   * marca**: el turquesa sigue siendo el mismo.
+   *
+   * ⚠️ **Vale lo mismo en los cuatro temas**, al revés que `--accent-strong`, y
+   * tiene que ser así: el relleno de marca no cambia con el tema, así que lo
+   * que va encima tampoco.
+   *
+   * ⚠️ Y la salida descartada queda escrita para que no se vuelva a estudiar:
+   * `teal-600` NO basta —blanco encima da 4,19— y haría falta bajar hasta
+   * `teal-700`, que a ojo ya es otro turquesa. Con el texto oscuro: **5,76:1**.
+   */
+  --text-on-accent: #14181A;
+
+  /**
+   * El anillo de foco: en qué campo se está escribiendo.
+   *
+   * ⚠️ **Tiene variable propia porque el turquesa de marca NO llega.** Medido
+   * en tema claro: el borde de foco sobre el relleno del campo daba **2,76:1**,
+   * por debajo del 3:1 que WCAG 1.4.11 pide a un indicador. Mismo patrón que
+   * `--accent-strong`: un escalón oscuro en claro y uno claro en oscuro.
+   */
+  --focus-ring: var(--teal-700);
   /* ⚠️ **Es un TINTE, no una superficie**: translúcido a propósito, para
      componerse sobre lo que haya debajo. Escrito como `background:` a secas
      **borra** la superficie del elemento y deja ver la página a través — con la
@@ -421,6 +452,12 @@
      superficies oscuras y en el tinte de marca de las chapas, que con el verde
      de siempre se queda por debajo del 4,5:1. Ver la nota larga en `:root`. */
   --accent-strong: var(--teal-400);
+  /* Ver `--text-on-accent` en `:root`: vale lo mismo en los cuatro temas,
+     porque el relleno de marca tampoco cambia con el tema. */
+  --text-on-accent: #14181A;
+  /* Al revés que en claro: aquí el anillo se apoya en superficies oscuras,
+     así que sube un escalón en vez de bajarlo. Ver `--focus-ring` en `:root`. */
+  --focus-ring: var(--teal-400);
   /* 7 %, no 4 %: ver la nota larga de `:root`. El porcentaje sube respecto al
      claro para que el salto en NIVELES sRGB sea el mismo (Δ 16 contra Δ 13), que
      es lo que el ojo sigue; por razón de contraste saldría al revés. */
@@ -479,6 +516,12 @@
      superficies oscuras y en el tinte de marca de las chapas, que con el verde
      de siempre se queda por debajo del 4,5:1. Ver la nota larga en `:root`. */
   --accent-strong: var(--teal-400);
+  /* Ver `--text-on-accent` en `:root`: vale lo mismo en los cuatro temas,
+     porque el relleno de marca tampoco cambia con el tema. */
+  --text-on-accent: #14181A;
+  /* Al revés que en claro: aquí el anillo se apoya en superficies oscuras,
+     así que sube un escalón en vez de bajarlo. Ver `--focus-ring` en `:root`. */
+  --focus-ring: var(--teal-400);
   --border-color: #2E3B38;
   --border-light: #253330;
   --border-strong: #3D4C48;
@@ -517,6 +560,12 @@
      superficies oscuras y en el tinte de marca de las chapas, que con el verde
      de siempre se queda por debajo del 4,5:1. Ver la nota larga en `:root`. */
   --accent-strong: var(--teal-400);
+  /* Ver `--text-on-accent` en `:root`: vale lo mismo en los cuatro temas,
+     porque el relleno de marca tampoco cambia con el tema. */
+  --text-on-accent: #14181A;
+  /* Al revés que en claro: aquí el anillo se apoya en superficies oscuras,
+     así que sube un escalón en vez de bajarlo. Ver `--focus-ring` en `:root`. */
+  --focus-ring: var(--teal-400);
   --border-color: #334155;
   --border-light: #1E293B;
   --border-strong: #475569;
@@ -1272,8 +1321,33 @@ input.has-clear--hover {
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent-color);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+
+/**
+ * ⚠️ **Y esta regla NO llegaba a verse en un `.form-control`, que son casi
+ * todos los campos de la aplicación.**
+ *
+ * Medido el 1 de diciembre de 2026: dieciocho componentes declaran
+ * `.form-control:focus { outline: none; border-color: … }`, y con la
+ * encapsulación eso compila a `.form-control[_ngcontent]:focus` —(0,3,0)—
+ * contra los (0,1,1) de la regla de arriba. O sea que el anillo de 2 px
+ * **no se pintaba nunca**: lo único que marcaba el foco era el borde de 1 px,
+ * a **2,76:1** en tema claro, por debajo del 3:1 que pide WCAG 1.4.11 para el
+ * indicador de un control.
+ *
+ * Esto llega a (0,3,1) repitiendo la clase —la forma legítima que ya usa la
+ * caja del campo unas líneas más arriba— y devuelve el indicador por los dos
+ * caminos: el borde en el color del anillo y un halo que se ve sobre cualquier
+ * superficie. El `outline` se deja en paz: con dieciocho reglas apagándolo,
+ * pelearlo sería ganar una especificidad más alta en cada una.
+ */
+input.form-control.form-control:focus,
+select.form-control.form-control:focus,
+textarea.form-control.form-control:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring) 35%, transparent);
 }
 
 @media (max-width: 768px) {
@@ -1334,7 +1408,7 @@ body, .card, .btn, input, select, textarea {
 // Selection
 ::selection {
   background: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 // Focus
@@ -1627,7 +1701,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .btn-primary {
   background: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
 
   &:hover {
     background: var(--accent-hover);

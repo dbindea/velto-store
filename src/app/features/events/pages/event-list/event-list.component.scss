@@ -54,7 +54,7 @@
 
   &.active {
     background: var(--accent-color);
-    color: #fff;
+    color: var(--text-on-accent);
   }
 }
 

@@ -52,7 +52,7 @@
   &.active {
     border-color: var(--accent-color);
     background: var(--accent-color);
-    color: #fff;
+    color: var(--text-on-accent);
   }
 }
 
@@ -224,7 +224,7 @@
   align-items: center;
   justify-content: center;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--text-on-accent);
   font-weight: 700;
   text-transform: uppercase;
 }

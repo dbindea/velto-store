@@ -426,7 +426,7 @@
     bottom: 0.5rem;
     left: 0.5rem;
     background: var(--accent-color);
-    color: white;
+    color: var(--text-on-accent);
     padding: 0.25rem 0.5rem;
     border-radius: 6px;
     font-size: 0.7rem;
@@ -608,7 +608,7 @@
 
 .tab.active .tab-count {
   background: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .loading-state {
@@ -1061,6 +1061,21 @@
   border: 1px solid var(--border-color);
   border-radius: 8px;
   background: var(--bg-main);
+
+  /*
+   * ⚠️ El botón quedaba pegado a los campos. Lo vio Dorel en la captura: la
+   * rejilla de arriba resuelve su separación con `gap`, que **no alcanza al
+   * hermano de fuera**, así que el botón nacía sin un solo píxel por encima.
+   * Va en la escala de espaciado, como todo.
+   */
+  > .btn {
+    margin-top: 1rem;
+  }
+
+  /* Y si hay error, el mensaje separa por arriba y el botón ya no repite. */
+  > .error-msg + .btn {
+    margin-top: 0.75rem;
+  }
 }
 
 .bloque-rango {

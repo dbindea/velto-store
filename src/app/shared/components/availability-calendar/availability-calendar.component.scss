@@ -148,7 +148,7 @@
   &.sel-fin,
   &.sel-unico {
     background: var(--accent-color);
-    color: #fff;
+    color: var(--text-on-accent);
     font-weight: 600;
   }
 

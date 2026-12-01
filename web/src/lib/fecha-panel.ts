@@ -98,8 +98,9 @@ function esHoja(): boolean {
   return window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 }
 
-/** Los 34 px de la derecha, que es exactamente lo que abre el del navegador. */
-const ANCHO_ICONO = 34;
+// ⚠️ Aquí vivía `ANCHO_ICONO = 34`, la banda de la derecha que era lo único que
+// abría el panel con el ratón. Se fue el 1 de diciembre de 2026 con la decisión
+// de que el campo no se teclea: desde entonces abre toda su superficie.
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -132,9 +133,49 @@ function diasDeLaSemana(): string[] {
 
 interface Panel {
   raiz: HTMLDivElement;
-  abrir(campo: HTMLInputElement): void;
+  abrir(campo: HTMLInputElement, opciones?: { fundido?: boolean }): void;
   cerrar(): void;
+  /** Cierra con fundido y resuelve cuando el panel ya no está. */
+  cerrarConFundido(): Promise<void>;
   abiertoEn(): HTMLInputElement | null;
+}
+
+/**
+ * Lo que dura cada fundido del encadenado, en milisegundos.
+ *
+ * ⚠️ **Es lo que pidió Dorel el 1 de diciembre de 2026** —«un fade-out de 0,6 s
+ * … y que se abra el de devolución con fade-in de 0,6 s»— y conviene saber lo
+ * que cuesta: encadenados son **1,2 s** desde que se pulsa «Seleccionar» hasta
+ * que el segundo calendario está listo. Está en una constante por eso: se
+ * cambia aquí y en un sitio.
+ *
+ * ⚠️ **Y solo se funde el ENCADENADO.** Abrir un calendario a mano sigue siendo
+ * instantáneo: medio segundo de espera cada vez que se pulsa un campo se nota
+ * en seguida, y lo que la animación explica aquí es que **una cosa lleva a la
+ * otra**, no que el panel aparezca.
+ */
+export const FUNDIDO_MS = 600;
+
+/**
+ * Espera a que termine la animación, o al plazo, lo que llegue antes.
+ *
+ * ⚠️ **El plazo no es por desconfianza: `animationend` NO se dispara si el
+ * elemento se oculta antes**, y con `prefers-reduced-motion` la animación dura
+ * 1 ms. Sin la red, la cadena se quedaría a medias y el segundo calendario no
+ * se abriría nunca.
+ */
+function alTerminar(el: HTMLElement, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    let hecho = false;
+    const fin = () => {
+      if (hecho) return;
+      hecho = true;
+      el.removeEventListener('animationend', fin);
+      resolve();
+    };
+    el.addEventListener('animationend', fin);
+    setTimeout(fin, ms + 80);
+  });
 }
 
 /**
@@ -485,7 +526,22 @@ function crearPanel(): Panel {
     cerrar.type = 'button';
     cerrar.className = 'calendario__cerrar';
     cerrar.textContent = 'Seleccionar';
-    cerrar.addEventListener('click', () => api.cerrar());
+    /**
+     * ⚠️ **Avisa de que se ha elegido, y lo hace CUANDO YA SE HA CERRADO.**
+     *
+     * El panel no sabe nada de «recogida» ni de «devolución» —lo visten también
+     * la ficha del coche y la página de reservar—, así que quien encadena es
+     * quien monta los campos (`buscador.ts`). Aquí solo se dice lo que ha
+     * pasado, y después del fundido: si el evento saliera antes, el segundo
+     * calendario se abriría encima del primero mientras éste todavía se está
+     * yendo.
+     */
+    cerrar.addEventListener('click', () => {
+      const campo = campoActual;
+      void api.cerrarConFundido().then(() => {
+        campo?.dispatchEvent(new CustomEvent('calendario:seleccionado', { bubbles: true }));
+      });
+    });
 
     derecha.append(hoy, cerrar);
     p.append(borrar, derecha);
@@ -609,7 +665,7 @@ function crearPanel(): Panel {
   const api: Panel = {
     raiz,
     abiertoEn: () => campoActual,
-    abrir(campo) {
+    abrir(campo, opciones) {
       campoActual = campo;
       minLim = parseLimite(campo.min);
       maxLim = parseLimite(campo.max);
@@ -633,8 +689,19 @@ function crearPanel(): Panel {
       raiz.classList.toggle('calendario--hoja', esHoja());
 
       pintar();
+      raiz.classList.remove('calendario--saliendo');
       raiz.showPopover();
       colocar();
+
+      // ⚠️ La clase se pone DESPUÉS de `colocar()`: la animación es de opacidad
+      // y colocar escribe `top`/`left`, así que al revés el panel se vería
+      // aparecer y saltar de sitio.
+      if (opciones?.fundido) {
+        raiz.classList.add('calendario--entrando');
+        void alTerminar(raiz, FUNDIDO_MS).then(() =>
+          raiz.classList.remove('calendario--entrando')
+        );
+      }
 
       document.addEventListener('scroll', alDesplazar, true);
       window.addEventListener('resize', alRedimensionar);
@@ -646,9 +713,25 @@ function crearPanel(): Panel {
       window.visualViewport?.removeEventListener('resize', alRedimensionar);
       if (pendiente) cancelAnimationFrame(pendiente);
       pendiente = 0;
+      raiz.classList.remove('calendario--entrando', 'calendario--saliendo');
       if (raiz.matches(':popover-open')) raiz.hidePopover();
       campoActual = null;
       desfase = null;
+    },
+    /**
+     * ⚠️ **El fundido de salida existe porque `hidePopover()` es instantáneo.**
+     * Un popover desaparece de golpe, así que para que se vea irse hay que
+     * animar primero y ocultar después. Y por eso esto es un método aparte y no
+     * el `cerrar()` de siempre: **pulsar fuera o `Escape` siguen cerrando al
+     * instante**, que es lo que se espera de un descarte. Lo que se funde es
+     * «Seleccionar», que es un paso del recorrido y no una salida.
+     */
+    async cerrarConFundido() {
+      if (!raiz.matches(':popover-open')) return;
+      raiz.classList.remove('calendario--entrando');
+      raiz.classList.add('calendario--saliendo');
+      await alTerminar(raiz, FUNDIDO_MS);
+      api.cerrar();
     },
   };
 
@@ -679,50 +762,44 @@ export function montarCalendario(campo: HTMLInputElement): void {
   // ninguna forma de abrir el calendario, que es el peor de los dos mundos.
   campo.classList.add('picker-propio');
 
-  const enElIcono = (e: MouseEvent) => {
-    const caja = campo.getBoundingClientRect();
-    return e.clientX >= caja.right - ANCHO_ICONO;
-  };
+  /**
+   * ⚠️ **El campo NO se teclea: solo se elige en el calendario.** Lo pidió
+   * Dorel el 1 de diciembre de 2026 —«no se debe poder escribir la fecha del
+   * input, al hacer click solo debe poder abrir el calendario de la casa»— y
+   * cambia la decisión anterior, que dejaba teclear con el ratón y por eso
+   * reservaba la banda del icono.
+   *
+   * ⚠️ **`readOnly` y no `disabled`**: un campo deshabilitado no se envía con
+   * el formulario, y estos dos son justamente lo que se busca. Readonly manda
+   * su valor, se puede enfocar y se puede tabular; lo único que no admite es
+   * que se escriba dentro.
+   *
+   * ⚠️ **Y con el dedo no llega aquí**, porque `mandaElNativo()` sale antes:
+   * allí manda la hoja del sistema, que tampoco se teclea.
+   */
+  campo.readOnly = true;
 
   /**
-   * ¿Este punto abre el panel?
+   * ¿Este punto abre el panel? **Todo el campo.**
    *
-   * ⚠️ **Con el dedo abre el CAMPO ENTERO, y con el ratón solo la banda del
-   * icono.** No es una incoherencia: es que la banda existe para dejar sitio a
-   * teclear, y **en un móvil un campo de fecha no se teclea**. Chrome sobre
-   * Android no pone cursor dentro: lo único que sabe hacer ese control al
-   * tocarlo es abrir un calendario. Así que con el dedo, fuera de la banda no
-   * había nada que hacer — ni abrir el nuestro ni escribir— y el toque se
-   * perdía. Con el ratón sí se teclea, y ahí la banda se respeta porque es
-   * exactamente lo que hace el navegador.
-   *
-   * Es la misma frontera que ya decide `esHoja()` y el `base-select` del
-   * backoffice: **se pregunta por el aparato, no por lo que el navegador pueda**.
+   * ⚠️ Aquí había una banda de 34 px a la derecha —lo que hace el navegador—
+   * porque el resto del campo servía para teclear. Desde que no se teclea, esa
+   * banda dejaba muerto el 88 % de la superficie de un control cuya única
+   * función es abrir el calendario.
    */
   const abreAqui = (clientX: number) => {
     const caja = campo.getBoundingClientRect();
-    if (esHoja()) return clientX >= caja.left && clientX <= caja.right;
-    return clientX >= caja.right - ANCHO_ICONO;
+    return clientX >= caja.left && clientX <= caja.right;
   };
 
   /*
-   * ⚠️ **La mano SOLO sobre el icono, no sobre el campo entero.** Lo pidió
-   * Dorel el 8 de octubre de 2026 —el icono se pulsa y el cursor seguía siendo
-   * la barra de texto, así que no parecía pulsable—, y la tentación es poner
-   * `cursor: pointer` al `input`: eso diría que el campo no se puede escribir,
-   * y aquí sí se puede. Es exactamente la misma distinción que ya hace el aspa
-   * de vaciar en el backoffice, que enciende su clase solo sobre su banda.
-   *
-   * ⚠️ **Y el oyente va en el campo, no en el documento.** Un `mousemove` de
-   * documento corre en cada píxel de cada movimiento del ratón de toda la
-   * página para contestar algo que solo importa dentro de estos dos campos.
+   * ⚠️ **Y ahora la mano SÍ va en el campo entero.** Hasta hoy estaba solo
+   * sobre el icono, y el motivo escrito era bueno: `cursor: pointer` sobre un
+   * campo que se puede escribir dice que no se puede. Ya no se puede escribir,
+   * así que la mano es lo que corresponde — y el `mousemove` que encendía la
+   * clase píxel a píxel sobra entero.
    */
-  campo.addEventListener('mousemove', (e) => {
-    campo.classList.toggle('picker-propio--icono', enElIcono(e));
-  });
-  campo.addEventListener('mouseleave', () => {
-    campo.classList.remove('picker-propio--icono');
-  });
+  campo.classList.add('picker-propio--todo');
 
   /*
    * ⚠️ **Se abre en el `click`, NO en el `mousedown`.** Es el fallo que costó
@@ -799,13 +876,40 @@ export function montarCalendario(campo: HTMLInputElement): void {
    * cierra el descarte del propio `popover`.
    */
   campo.addEventListener('keydown', (e) => {
-    if (!e.altKey || e.key !== 'ArrowDown') return;
+    /*
+     * ⚠️ **`Enter` y `Espacio` abren también, y hacen falta desde hoy.**
+     * Mientras el campo se podía teclear, quien llegaba con el tabulador
+     * escribía la fecha y `Alt + ↓` era un extra. Ahora no se escribe: sin
+     * estas dos teclas, un campo enfocado con el teclado no tendría **ninguna**
+     * forma de abrir el calendario, que es lo único que sabe hacer.
+     */
+    const abre =
+      (e.altKey && e.key === 'ArrowDown') || (!e.altKey && (e.key === 'Enter' || e.key === ' '));
+    if (!abre) return;
     e.preventDefault();
     panel ??= crearPanel();
     if (panel.abiertoEn() === campo) return;
     panel.cerrar();
     panel.abrir(campo);
   });
+}
+
+/**
+ * Abre el calendario de un campo desde fuera, para encadenar pasos.
+ *
+ * ⚠️ **Existe para que `buscador.ts` pueda encadenar sin conocer el panel.** El
+ * módulo del calendario no sabe qué campo lleva a cuál —lo visten tres páginas
+ * distintas—, así que quien encadena es quien monta los campos; lo que necesita
+ * de aquí es solo esta puerta.
+ */
+export function abrirCalendario(
+  campo: HTMLInputElement,
+  opciones?: { fundido?: boolean }
+): void {
+  if (mandaElNativo()) return;
+  panel ??= crearPanel();
+  panel.cerrar();
+  panel.abrir(campo, opciones);
 }
 
 /** Todos los campos de fecha de la página, de una vez. */

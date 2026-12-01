@@ -475,12 +475,61 @@ input.picker-propio {
 }
 
 /*
- * ⚠️ **La mano solo sobre el icono.** La enciende `montarCalendario()` con un
- * `mousemove`, porque la zona que abre el panel son los 34 px de la derecha y
- * no el campo entero: con `cursor: pointer` en el `input` se estaría diciendo
- * que ahí no se puede escribir, y sí se puede.
+ * ⚠️ **La mano sobre TODO el campo, desde el 1 de diciembre de 2026.**
+ *
+ * Aquí ponía «la mano solo sobre el icono», y el motivo era bueno mientras lo
+ * fue: `cursor: pointer` sobre un campo que se puede escribir dice que ahí no
+ * se puede. Desde que estos campos son `readonly` —decisión de Dorel: la fecha
+ * solo se elige en el calendario— el cursor de texto era el que mentía.
+ *
+ * La clase la pone `montarCalendario()`, igual que `.picker-propio`: puesta en
+ * el HTML, un campo cuyo módulo no llegara a ejecutarse saldría con mano y sin
+ * nada que abrir.
  */
-input.picker-propio--icono { cursor: pointer; }
+input.picker-propio--todo {
+  cursor: pointer;
+  /* ⚠️ Un `readonly` no se puede seleccionar con el ratón de todos modos, pero
+     el arrastre deja la selección azul a medias sobre el texto. */
+  user-select: none;
+}
+
+/*
+ * El fundido del encadenado: recogida → devolución → ver precios.
+ *
+ * ⚠️ **Solo se anima el paso ENCADENADO.** Abrir un calendario a mano sigue
+ * siendo instantáneo y pulsar fuera lo cierra de golpe, que es lo que se espera
+ * de un descarte. Lo que esta animación explica es que una cosa lleva a la
+ * otra. La duración la decide `FUNDIDO_MS` en `fecha-panel.ts`.
+ */
+@keyframes calendario-entra {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes calendario-sale {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.calendario--entrando { animation: calendario-entra 600ms ease both; }
+
+.calendario--saliendo {
+  animation: calendario-sale 600ms ease both;
+  /* Mientras se va no se puede pulsar: si no, un clic en el día que acaba de
+     elegirse caería en un panel que ya no manda. */
+  pointer-events: none;
+}
+
+/*
+ * ⚠️ **Y quien pide menos movimiento no espera 1,2 segundos.** La cadena sigue
+ * funcionando igual: lo que desaparece es la transición, no el paso.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .calendario--entrando,
+  .calendario--saliendo {
+    animation-duration: 1ms;
+  }
+}
 
 /* ===========================================================================
  * LA PROSA: ENTRADILLA, COLUMNA DE TEXTO, NOTA Y LISTA CON MARCA
@@ -884,8 +933,35 @@ input.picker-propio--icono { cursor: pointer; }
   cursor: pointer;
 }
 
-.calendario__dia:hover:not(:disabled) { background: var(--bg-alt); }
-.calendario--oscuro .calendario__dia:hover:not(:disabled) { background: var(--gray-800); }
+/*
+ * ⚠️ **El `:not(.es-elegido)` no es un detalle de estilo: sin él el día
+ * ELEGIDO se borra al pasar el ratón.**
+ *
+ * `background` **sustituye** el relleno en vez de superponerse, y este selector
+ * pesa más que `.calendario__dia.es-elegido` —(0,3,0) contra (0,2,0)—, así que
+ * da igual el orden en que estén escritos: gana el hover. El resultado medido
+ * el 1 de diciembre de 2026 sobre el calendario de la portada: el turquesa se
+ * cambiaba por gris y el número, que es **negro** porque está pensado para ir
+ * sobre la marca, quedaba a **1,57:1**. El día elegido desaparecía justo
+ * debajo del cursor.
+ *
+ * Es el mismo fallo que ya se corrigió en `.picker-day` del backoffice, y la
+ * prueba de que era un despiste está en `.calendario__hora`, que sí lo hace
+ * bien unas líneas más abajo.
+ */
+.calendario__dia:hover:not(:disabled):not(.es-elegido) { background: var(--bg-alt); }
+.calendario--oscuro .calendario__dia:hover:not(:disabled):not(.es-elegido) {
+  background: var(--gray-800);
+}
+
+/*
+ * Y sobre el día elegido, el hover se SUPERPONE: se oscurece un poco el
+ * turquesa en vez de sustituirlo, que es lo que dice «este también se puede
+ * pulsar» sin borrar lo que ya está elegido.
+ */
+.calendario__dia.es-elegido:hover:not(:disabled) {
+  background-image: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12));
+}
 
 /*
  * Los días del mes de al lado se ven —dan contexto— pero se apagan.

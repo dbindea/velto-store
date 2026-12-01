@@ -85,7 +85,7 @@
   &.active {
     background: var(--accent-color);
     border-color: var(--accent-color);
-    color: white;
+    color: var(--text-on-accent);
 
     .step-number {
       background: rgba(255, 255, 255, 0.2);
@@ -228,7 +228,7 @@ textarea.form-control {
   gap: 0.5rem;
   padding: 0.875rem 1.5rem;
   background: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
   border: none;
   border-radius: 8px;
   font-size: 1rem;
@@ -509,7 +509,7 @@ textarea.form-control {
   align-items: center;
   justify-content: center;
   background: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
   border-radius: 50%;
   font-weight: 600;
   font-size: 1rem;
@@ -731,7 +731,7 @@ textarea.form-control {
 
     .quick-client-icon {
       background: rgba(255, 255, 255, 0.2);
-      color: #fff;
+      color: var(--text-on-accent);
     }
 
     .quick-client-text strong,
@@ -751,7 +751,7 @@ textarea.form-control {
   height: 40px;
   border-radius: 50%;
   background: var(--accent-color);
-  color: #fff;
+  color: var(--text-on-accent);
   font-size: 1.1rem;
   transition: all 0.2s;
 }

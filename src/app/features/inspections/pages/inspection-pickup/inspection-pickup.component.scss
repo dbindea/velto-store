@@ -383,7 +383,7 @@ textarea.form-control {
 
 .btn-primary {
   background: var(--accent-color);
-  color: white;
+  color: var(--text-on-accent);
   &:hover:not(:disabled) { filter: brightness(1.1); }
 }
 

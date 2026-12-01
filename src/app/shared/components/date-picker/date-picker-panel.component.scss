@@ -337,7 +337,7 @@
 
   &.is-selected {
     background: var(--accent-color);
-    color: #fff;
+    color: var(--text-on-accent);
     font-weight: 600;
   }
 
@@ -424,7 +424,7 @@
   &.is-selected {
     background: var(--accent-color);
     background-image: none;
-    color: #fff;
+    color: var(--text-on-accent);
     font-weight: 600;
   }
 }
@@ -496,7 +496,7 @@
  */
 .picker-close {
   background: var(--accent-color);
-  color: #fff;
+  color: var(--text-on-accent);
   padding: 0.5rem 1.25rem;
   font-weight: 600;
 

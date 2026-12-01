@@ -157,7 +157,7 @@ app-brand-logo {
 
   &.active {
     background: var(--accent-color);
-    color: white;
+    color: var(--text-on-accent);
   }
 }
 
@@ -182,7 +182,7 @@ app-brand-logo {
   justify-content: center;
   font-size: 0.875rem;
   font-weight: 600;
-  color: white;
+  color: var(--text-on-accent);
 }
 
 .user-details {

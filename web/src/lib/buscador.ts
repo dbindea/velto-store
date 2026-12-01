@@ -20,12 +20,23 @@
  */
 
 import { montarComboZonas } from './zonas-combo';
-import { montarCalendarios } from './fecha-panel';
+import { abrirCalendario, montarCalendarios } from './fecha-panel';
 import { ocupar } from './boton-ocupado';
 
 /** Las 10:00, cuando abre la oficina. Nadie recoge un coche a medianoche. */
 export const RECOGIDA_POR_DEFECTO = 10;
 export const DIAS_POR_DEFECTO = 3;
+
+/**
+ * Los días que se preseleccionan al ENCADENAR recogida → devolución.
+ *
+ * ⚠️ **Una semana, y es distinto de `DIAS_POR_DEFECTO`.** Aquellos tres son
+ * la propuesta con la que nace la página; ésta es la que pidió Dorel para el
+ * recorrido encadenado, donde el visitante acaba de elegir la recogida y lo
+ * siguiente que ve es el calendario de la devolución. Son dos momentos y dos
+ * decisiones: fundirlos en una constante haría que cambiar uno moviera el otro.
+ */
+export const DIAS_ENCADENADOS = 7;
 
 /** `yyyy-MM-ddTHH:mm` en hora local, que es lo que lee un `datetime-local`. */
 export function comoCampo(d: Date): string {
@@ -219,6 +230,55 @@ export function montarBuscador(opciones: OpcionesBuscador = {}): CamposBuscador 
    * para sustituirla.
    */
   montarCalendarios();
+
+  /**
+   * El recorrido encadenado: recogida → devolución → ver precios.
+   *
+   * Lo pidió Dorel el 1 de diciembre de 2026: *«al pulsar Seleccionar sobre la
+   * fecha de recogida quiero que se cierre el calendario con fade-out y que se
+   * abra el de devolución con fade-in, con la fecha preseleccionada de una
+   * semana… y al apretar Seleccionar se cierre con fade-out y luego ver
+   * precios»*.
+   *
+   * ⚠️ **Vive aquí y no en el panel**, que no sabe qué campo lleva a cuál: lo
+   * visten también la ficha del coche y la página de reservar, y allí no hay
+   * ninguna cadena. El panel solo avisa de que se ha elegido.
+   *
+   * ⚠️ **Y la cadena solo corre con el calendario de la casa**, que es el único
+   * que emite el aviso. Con el dedo manda la hoja del sistema y no pasa nada:
+   * el recorrido sigue siendo el de siempre, campo a campo.
+   */
+  desde.addEventListener('calendario:seleccionado', () => {
+    /*
+     * ⚠️ **Una semana, aunque hubiera otra duración elegida.** El `change` de
+     * arriba conserva la duración que el visitante tuviera puesta —3 días por
+     * defecto— y aquí se pisa a propósito: lo que se pidió es que el calendario
+     * de devolución se abra **con una semana preseleccionada**. No se pierde
+     * nada, porque el calendario que se abre a continuación es justamente donde
+     * se cambia.
+     *
+     * La hora ya es la de apertura: `sumarDias()` conserva la de la recogida, y
+     * ésa nace en `RECOGIDA_POR_DEFECTO` (las 10:00).
+     */
+    if (desde.value) {
+      hasta.min = desde.value;
+      hasta.value = sumarDias(desde.value, DIAS_ENCADENADOS);
+    }
+    abrirCalendario(hasta, { fundido: true });
+  });
+
+  hasta.addEventListener('calendario:seleccionado', () => {
+    /*
+     * ⚠️ **`requestSubmit()` y no `submit()`**: aquél dispara el evento —que es
+     * lo que atiende `alBuscar` en la página de resultados— y pasa por la
+     * validación del formulario; `submit()` se los salta los dos, así que en
+     * resultados no buscaría nada y en la portada navegaría con campos vacíos.
+     *
+     * En la portada no hay manejador y el formulario navega a `/reservar` con
+     * sus parámetros, que es exactamente «ver precios».
+     */
+    form.requestSubmit();
+  });
 
   if (opciones.alBuscar) {
     const alBuscar = opciones.alBuscar;
