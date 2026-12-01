@@ -15,6 +15,46 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 1 de diciembre de 2026 (noche) — el color decidido y el calendario de la web
+
+| qué | su decisión | estado |
+|---|---|---|
+| el botón de apartar, pegado a los campos | «revisa esto» | ✅ 16 px, en la escala |
+| **M-58** · el blanco sobre la marca | «el texto deja de ser blanco» | ✅ 3,10 → 5,76:1 en 43 sitios |
+| **el anillo de foco** | «adelante» | ✅ y resultó estar **anulado**, no solo flojo |
+| el calendario de la web | no se escribe, abre entero, y encadena | ✅ recorrido en las dos páginas |
+
+⚠️ **El anillo de foco no estaba flojo: NO SE PINTABA.** `styles.scss` declara
+`input:focus-visible { outline: 2px solid … }` —(0,1,1)— y dieciocho
+componentes declaran `.form-control:focus { outline: none }`, que con la
+encapsulación mide **(0,3,0)**. Lo único que marcaba el foco era el borde de
+1 px, a **2,76:1** en tema claro. Hoy el indicador va por el borde y un halo,
+con regla global a (0,3,1): **5,23 / 5,15 / 4,49 / 3,99** en los cuatro temas.
+
+⚠️ **Y el hover del calendario público borraba el día elegido**, que es el mismo
+fallo que ya se corrigió en el `.picker-day` del backoffice y que vuelve porque
+`background` **sustituye**: el turquesa se cambiaba por gris y el número
+—negro, porque está pensado para ir sobre la marca— quedaba a **1,57:1**. Medido
+después: **5,36:1**, con el relleno intacto y un tinte del 12 % encima.
+
+⚠️ **El campo de fecha de la web es `readonly` desde hoy, y eso cambia tres
+decisiones anteriores a la vez**: la banda de 34 px que era lo único que abría
+con el ratón (ahora abre todo el campo), el `cursor: pointer` que se reservaba
+al icono «porque el campo se puede escribir» (ya no), y el teclado, que antes
+tecleaba la fecha y ahora necesita `Enter` y `Espacio` para abrir.
+
+⚠️ **El encadenado cuesta 1,2 s**, y está en una constante (`FUNDIDO_MS`) por
+eso. Medido en pantalla: fundido de salida a los 650 ms, el de devolución
+entrando a los 800 con **una semana** preseleccionada a las 10:00, y a los
+1.400 listo. En la portada «Seleccionar» en la devolución navega a `/reservar`;
+en resultados vuelve a buscar sin recargar. Las dos recorridas.
+
+⚠️ **Y solo se funde el paso ENCADENADO.** Abrir un calendario a mano sigue
+siendo instantáneo y pulsar fuera lo cierra de golpe: lo que la animación
+explica es que una cosa lleva a la otra, no que el panel aparezca.
+
+---
+
 ## Estado a 1 de diciembre de 2026 (tarde) — nueve decisiones suyas, y lo que salió al medirlas
 
 | qué | su decisión | estado |
