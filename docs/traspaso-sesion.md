@@ -76,21 +76,32 @@
 > solo en eso. Entra con el siguiente despliegue de reglas que haya por otro
 > motivo.
 >
-> ⚠️ **Y de la tercera parte queda FRONTEND por publicar en producción**, que es
-> la diferencia con todo lo anterior del día: el contraste, la ayuda del campo y
-> la frase de la ficha pública son `src/` y `web/`, así que **entran con el merge
-> a `master`** —lo publica el CI— y no con un despliegue de functions. En
-> desarrollo están los dos sitios publicados y medidos. De functions solo cambió
-> `createContactRequest`, y está en los dos entornos.
+> ⚠️ **Y el 1 de diciembre de 2026 ya está TODO en producción**: Dorel pidió
+> subirlo («sube todo a producción y develop») y `master` pasó de `fb0a17b` a
+> **`b7c773a`**, seis commits, con el CI en verde en los dos sitios. Lo que
+> quedaba era solo frontend —el contraste, la ayuda del campo y la frase de la
+> ficha pública—; las functions ya estaban en los dos entornos.
 >
-> `develop` lleva el commit `9f1595e`; **`master` está en `fb0a17b`** —el de la
-> entrega a crédito, del 27 de noviembre— y el merge es de Dorel. Son **cuatro**
-> commits de diferencia.
+> Comprobado contra lo publicado: las dos claves nuevas de i18n en el `.web.app`
+> **y** en el dominio propio (o sea que la purga de Cloudflare funcionó),
+> `--accent-strong` y `--muted-on` en la hoja de producción, y el script de la
+> ficha con **el mismo hash** que la build local. El detalle, en
+> [mejoras-pendientes.md](mejoras-pendientes.md) § 1 de diciembre.
 >
-> ⚠️ **Y aquí ponía `0c37f1a`, que había envejecido**: ése es del 9 de noviembre
-> y `master` avanzó después. La cifra se copió de la vuelta anterior sin volver a
-> medirla, que es el patrón que este fichero avisa dos párrafos más abajo. Se
+> ⚠️ **Y ahí se cometió la regla del ORDEN**, por primera vez en esta dirección:
+> las functions que devuelven `contracts.errors.archiveFailed` subieron el 30 y
+> el bundle que lo traduce el 1, así que hubo un día en que ese fallo se habría
+> pintado **en crudo**. No se disparó, pero la lección es que **la regla se mira
+> al desplegar las functions, no al hacer el merge**.
+>
+> ⚠️ **Y aquí ponía `0c37f1a` y luego `fb0a17b`, y las dos envejecieron.** Se
 > comprueba con `git log --oneline -1 master`, no leyendo esta línea.
+>
+> 📋 **Lo nuevo que dejó ese día son dos entradas de la lista**: **N-49** —apartar
+> días de un coche sin paralizarlo, con su diseño ya decidido y esperando el
+> visto bueno— y **M-71**, que salió midiéndolo: la web pública **no comprueba la
+> ITV ni el seguro**, así que anuncia disponible un coche que el backoffice no
+> deja alquilar.
 >
 > ⚠️ **Lo primero que el barrido borrará en producción es UN presupuesto, el 23
 > de diciembre de 2026** —el del 23 de septiembre, cumplidos sus 90 días—.

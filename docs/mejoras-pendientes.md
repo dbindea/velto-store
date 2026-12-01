@@ -15,6 +15,184 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 1 de diciembre de 2026 — publicado en producción, y apartar días de un coche
+
+**Todo lo del 30 de noviembre está ya en producción.** `master` pasó de
+`fb0a17b` a `b7c773a` —seis commits— y el CI publicó los dos sitios, con su paso
+de «el artefacto de la web es el del sitio real» en verde y la caché de
+Cloudflare vaciada. Lo que faltaba era **solo frontend**; las functions estaban
+en los dos entornos desde el día anterior.
+
+Comprobado contra lo publicado y no contra el log del CI, por los dos caminos
+que CLAUDE.md distingue —el `.web.app` es lo que hay publicado y el dominio
+propio es eso más la caché de Cloudflare—:
+
+| qué | `.web.app` | dominio propio |
+|---|---|---|
+| `archiveFailed` y `emailUnconfirmed` en `es.json` | sí | sí |
+| `--accent-strong` y `--muted-on` en la hoja | — | sí |
+| la frase nueva de la ficha, en el script de Astro | sí | sí |
+
+⚠️ **Y el script de la ficha sale con el MISMO hash que la build local**
+(`FichaCoche…BQX8Sivn.js`), que es la comprobación que de verdad cierra el
+asunto: el nombre lleva la huella del contenido, así que coincidir no es un
+parecido, es el mismo fichero. Dentro están **las dos** ramas —la nueva y la de
+«esas fechas acaban de ocuparse»—, como debe ser: aquélla sigue siendo cierta
+cuando los días están ocupados de verdad.
+
+### ⚠️ Y se cometió la regla del ORDEN, en su dirección mala
+
+Las dos claves que devuelven las functions nuevas —`contracts.errors.archiveFailed`
+y `emailUnconfirmed`— se desplegaron **el 30 de noviembre**, y el bundle que las
+traduce **hoy**. O sea que durante un día un fallo al archivar un contrato en
+producción se le habría pintado al operador en crudo. Es justo el caso que la
+regla describe: *«una function que cambia la FORMA de su respuesta va DESPUÉS
+del frontend que la lee»*.
+
+No llegó a dispararse —no hubo ninguna sustitución de contrato ni ningún envío
+fallido en ese día— así que el coste fue cero. Lo que queda es la lección, que
+no es nueva pero sí es la primera vez que se cae en ella por este lado: **la
+regla se mira al desplegar las functions, no al hacer el merge.** Para entonces
+ya es tarde; lo único que queda es acortar la ventana.
+
+### ⬜ N-49 · Apartar días de un coche sin paralizarlo entero
+
+Lo pidió Dorel el 1 de diciembre de 2026: *«si tengo no disponible un coche
+durante 3 días a futuro, por un mantenimiento o algo, no sé cómo marcar aquellos
+días sin paralizar por el estado de mantenimiento todo el alquiler de este
+coche»*. Y propuso la pantalla, que es la buena: **el calendario de la ficha del
+coche, se marcan los días y un botón los aparta.**
+
+**Hoy no hay forma de decirlo**, y las tres salidas que uno intenta son las tres
+malas. Medido en el código, no supuesto:
+
+| intento | qué hace de verdad |
+|---|---|
+| una **reserva ficticia** | necesita un **cliente** ficticio (`createReservationWithClient()` no admite otra cosa), que entra en la lista de clientes y en cada `clientSnapshot`; y después el resumen de las 9:00 anuncia una entrega y una devolución que nadie va a hacer, y el aviso de las 10:00 **redacta un WhatsApp de prórroga** para ese cliente que no existe |
+| `status: 'maintenance'` | en el backoffice **no bloquea**: se ofrece con un aviso, así que no aparta ningún día. Y en la web **quita el coche entero del escaparate** —`PUBLIC_UNAVAILABLE_STATUSES` lo incluye a propósito—, o sea que desaparecen su ficha y su posicionamiento, con los tres días y con los trescientos |
+| `status: 'out_of_service'` | bloquea en **todas** las fechas, que es exactamente lo que él dice que no quiere |
+
+⚠️ **Y el estado no sobrevive a un alquiler.** El parte de entrega lo pone en
+`rented` y `statusAfterReturn()` devuelve `available`: una marca puesta a mano
+hoy se pierde en la siguiente entrega. El estado es un hecho de **hoy** y esto
+es una intención a **futuro** — la misma distinción que ya costó el fallo del 21
+de septiembre de 2026.
+
+#### Lo que propongo
+
+Una colección propia, **`vehicleBlocks`**, con la regla en un util puro y la
+pantalla dentro del calendario que ya existe:
+
+```ts
+type VehicleBlockReason = 'maintenance' | 'repair' | 'own_use' | 'other';
+
+interface VehicleBlock {
+  id?: string;
+  vehicleId: string;
+  /** Primer día apartado, a medianoche local. */
+  from: any;
+  /** Último día apartado, **INCLUSIVO**. */
+  to: any;
+  reason: VehicleBlockReason;
+  notes?: string;
+  createdAt?: any;
+  createdBy?: string;
+}
+```
+
+Las decisiones, que es lo que hay que acertar antes de escribir una línea:
+
+1. ⚠️ **El fin es INCLUSIVO y va escrito en el campo.** `widenToFullDays()` usa
+   el fin **exclusivo**, y esa diferencia ya costó un día de alquiler **dos
+   veces** —el asistente abriendo cuatro días donde se pidieron tres, y el correo
+   de la pre-reserva anunciando la devolución un día tarde hasta el 30 de
+   noviembre—. Se elige inclusivo porque es lo que el operador marca en el
+   calendario y lo que ya usa `occupiedDays()`; la conversión a la ventana
+   pública (`{inicio, fin}` con fin exclusivo) se escribe **una vez**, dentro del
+   util.
+2. ⚠️ **No es una reserva y no es el estado**, por lo de arriba. Y **no es un
+   `vehicleMaintenance`** aunque sea lo más parecido: `nextDueDate` significa
+   «hay que hacerlo antes de», no «el coche está fuera ese día». Dos significados
+   en el mismo campo es el problema que ya se evitó con `vatExempt` —*dos datos
+   para el mismo hecho son dos datos que pueden discrepar*—, y además no todo
+   bloqueo es taller: «o algo», dijo él. Ese formulario pide coste, proveedor,
+   factura y kilómetros; esto pide dos fechas y un motivo.
+3. ⚠️ **La regla vive en UN util puro con tests** (`vehicle-block.util.ts`), y
+   **son cuatro los consumidores** que tienen que preguntarle:
+   `checkVehicleAvailability()` —el que de verdad guarda—, `searchAvailability()`
+   —el buscador del asistente—, `occupiedDays()` en
+   `availability-calendar.util.ts` —el calendario del backoffice— y
+   `ventanasOcupadas()` en `functions/src/public/api.ts`, que cubre de una vez
+   los tres caminos de la web. Enseñárselo a tres de los cuatro es exactamente
+   cómo la ITV acabó bloqueando en el backoffice y no en la web (ver M-71).
+   El util queda **duplicado** en `functions/`, como el IVA y la curva, con los
+   dos tests afirmando los mismos casos. La web **no** necesita copia: su
+   calendario pinta el `Set` de días que le da la API.
+4. ⚠️ **El motivo NO sale a internet.** La API pública devuelve **días**, nunca
+   el motivo: por qué un coche está apartado es asunto de la agencia, y es la
+   misma regla de lista blanca de `public/mapper.ts`.
+5. ⚠️ **Un bloqueo no se pone encima de una reserva que bloquea**: se rechaza
+   nombrando la reserva. Un coche simultáneamente apartado y alquilado hace que
+   el calendario diga dos cosas, y lo honesto es cancelar la reserva.
+6. ⚠️ **Y una reserva sobre un bloqueo se rechaza con su motivo al lado, SIN
+   excepción de workflow.** No por lo que pasa con la ITV —ahí es que el coche no
+   puede circular— sino por lo contrario: un bloqueo es **una nota suya**, y lo
+   que corresponde es borrarlo de un clic, no saltárselo con un motivo firmado
+   con nombre y fecha. Un atajo aquí convertiría la excepción en el camino
+   normal.
+7. ⚠️ **No se comprueba en la ENTREGA.** La reserva se creó antes del bloqueo y a
+   esas alturas el coche está delante del cliente: pararlo ahí no arregla nada y
+   lo que hay es un bloqueo mal puesto, que se ve en el calendario.
+8. ⚠️ **Sin «Marcar alquilado»**, que es lo único de su propuesta que no
+   recomiendo. Un alquiler sin reserva no tiene contrato, ni precio, ni cliente,
+   ni filas de cobro: es dinero fuera de los libros y un coche que vuelve sin que
+   nada lo registre. Si se alquila, es una reserva — y para «se lo lleva sin
+   pagar» ya está la entrega a crédito, que es una decisión por alquiler y queda
+   anotada. Lo que un bloqueo cubre con verdad es **«no está para alquilar»**.
+9. **La pantalla**: el calendario de la ficha (el que se añadió para «Crear
+   reserva»), `pickDay()` ya devuelve el rango. Un botón «Apartar estos días» con
+   su motivo, y debajo la lista de bloqueos con su aspa. ⚠️ **Los días apartados
+   se pintan DISTINTOS de los ocupados por reserva, con leyenda**: pintados
+   igual, no hay forma de saber cuál se puede deshacer.
+10. **Aditivo**: un coche sin bloqueos se comporta exactamente como hoy. Reglas
+    como `vehicleMaintenance` —lee y escribe cualquier autorizado, borra solo el
+    administrador— salvo que Dorel diga otra cosa.
+
+Lo que **no** entra en la primera vuelta: enseñar los bloqueos en Eventos
+(derivados, no guardados) y un bloqueo que se repita.
+
+### ⬜ M-71 · La web pública no comprueba la ITV ni el seguro
+
+Salió midiendo lo de arriba, y es una discrepancia entre las dos
+disponibilidades que no estaba escrita en ninguna parte:
+
+| | ITV caducada el 10 de febrero | un `critical` con fecha el 10 de febrero |
+|---|---|---|
+| backoffice | **bloquea** cualquier alquiler que devuelva después del 10 | se ofrece, con aviso |
+| web pública | aparta **solo el día 10**; del 11 en adelante ofrece el coche | aparta el día 10 |
+
+En el backoffice manda `blockingMaintenance()`, que compara el vencimiento
+contra la **fecha de devolución** y bloquea `itv` e `insurance`. En la web manda
+`ventanaDeMantenimiento()`, que aparta **un día** —el de `nextDueDate`— de
+cualquier mantenimiento `high` o `critical`, y no sabe nada de la ITV. Las dos
+direcciones fallan: un coche sin ITV se anuncia disponible, y un cambio de
+aceite urgente aparta un día en el que el coche se puede alquilar
+perfectamente.
+
+⚠️ **Lo que lo limita es que la web promete una CATEGORÍA y no una matrícula**
+—es la decisión que sostiene `puedePagarSenal()`, que a propósito no mira la
+disponibilidad—, así que un visitante que deje su pre-reserva de un coche sin
+ITV recibe otro coche y no una negativa. O sea que no se incumple ninguna
+promesa; lo que se contradice es su propia regla —*«que yo no pueda alquilar el
+coche pasada esta fecha hasta no hacer la ITV»*— justo del lado donde no hay
+nadie que lo cace.
+
+Se arregla en el mismo sitio que N-49 —`ventanasOcupadas()`— y conviene hacerlo
+en la misma pasada: el día que esa función aprenda a preguntar «qué deja este
+coche sin alquilar», la respuesta tiene que incluir los papeles.
+
+---
+
 ## Estado a 30 de noviembre de 2026 (noche) — cuatro encargos más de la lista
 
 | qué | su decisión | estado |
