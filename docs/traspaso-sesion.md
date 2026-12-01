@@ -1,10 +1,17 @@
-# Traspaso de sesión — 30 de noviembre de 2026
+# Traspaso de sesión — 1 de diciembre de 2026
 
 > Pégalo entero al abrir la sesión nueva. Está escrito para alguien que **no ha
 > visto nada de lo anterior**: dice dónde estamos, qué NO tocar, y cómo entra el
 > trabajo a partir de ahora.
 >
-> **Orden de lectura:** **§ 2 tricies**, que es lo último que pasó (30 de
+> **Orden de lectura:** **§ 2 untricies**, que es lo último que pasó (**1 de
+> diciembre**, el día entero: se publicó todo lo pendiente **en producción**, se
+> construyó **`vehicleBlocks`** —apartar días de un coche sin reserva ficticia—,
+> la **ITV dejó de bloquear** por segunda vez, **VeriFactu quedó aparcado hasta
+> 2027 y protegido con dos capas**, se retiraron los **mínimos de días**, el
+> texto sobre el turquesa dejó de ser blanco, el **anillo de foco resultó estar
+> anulado** y el calendario de la web pasó a no escribirse y a **encadenar**
+> recogida → devolución → precios); después **§ 2 tricies** (30 de
 > noviembre por la noche: cuatro encargos más de la lista — el **Telegram del
 > formulario de contacto**, que sale siempre y dice si el correo salió;
 > **M-57** informativo, que destapó una **frase falsa en la ficha pública**;
@@ -98,7 +105,8 @@
 > comprueba con `git log --oneline -1 master`, no leyendo esta línea.
 >
 > ⚠️ **Al cerrar el 1 de diciembre de 2026 NO QUEDA NADA POR DESPLEGAR, y esta
-> vez incluye producción.** `master` y `develop` están en el mismo commit;
+> vez incluye producción.** Lo único que `master` no tiene es el commit de
+> **documentación** del cierre, que no viaja en el bundle;
 > producción lleva las reglas de Firestore con `vehicleBlocks`, **ocho**
 > functions actualizadas —`publicVehicleDetail`, `checkPublicAvailability`,
 > `publicVehicles`, `createBookingRequest`, `getPaymentCheckout`,
@@ -175,9 +183,19 @@
 > medidas con `functions:list --json`: comercio, terminal y secret **v3**, con
 > producción todavía en 35 functions.
 >
-> ⚠️ **Lo que falta es el primer cobro, y es de Dorel.** `live` es dinero real:
-> un importe mínimo y devolverlo desde la ficha del cobro, que de paso prueba la
-> devolución con el comercio nuevo. ✅ **El resto de la cadena ya está probado
+> ✅ **Y EL PRIMER COBRO REAL YA ESTÁ HECHO**, lo dijo Dorel el 1 de diciembre de
+> 2026 —«primer pago en producción ya está realizado todo con éxito»— y se
+> midió en lo desplegado y no de oídas: un `POST` a
+> `redsysNotificationWebhook` desde **`195.76.9.187`** con
+> `User-Agent: Java/1.8.0_441` —el servidor de Redsys, no un navegador—,
+> respondido **200 en 2,74 s** a las **10:05 de Madrid**. O sea que la cadena de
+> cobro está cerrada de punta a punta en producción con dinero real.
+>
+> ⚠️ **Lo único que NO se ha ejercitado en `live` es la DEVOLUCIÓN** con el
+> comercio nuevo, que es la otra mitad de aquel plan. Y conviene no confundirla
+> con lo demás: una devolución aceptada se lee con un rango de respuesta
+> **distinto** (`0900`–`0999`), así que es el único tramo del que no se puede
+> decir que esté probado. ✅ **El resto de la cadena ya estaba probado
 > allí**, con una tarjeta **denegada a propósito** el mismo 9 de noviembre: aviso
 > recibido en el mismo minuto, `Ds_Response 9673`, cobro `Pendiente` y pagado
 > 0,00 €. **No había ninguna fianza atrapada** en el comercio
@@ -199,9 +217,10 @@
 > medio; lo que la limita es `puedePagarSenal()`, y el importe lo pone
 > `importeSenal(quoteSnapshot.gross)` y no la petición.
 >
-> ⚠️ **Se encendió ANTES del primer cobro mínimo de prueba, que sigue pendiente.**
-> Así que el primero que pague por ahí puede ser un cliente real. Fue decisión de
-> Dorel con esto sobre la mesa.
+> ⚠️ **Se encendió ANTES del primer cobro mínimo de prueba.** Así que el primero
+> que pagara por ahí podía ser un cliente real. Fue decisión de Dorel con esto
+> sobre la mesa — y la ventana se cerró el **1 de diciembre**, con el primer
+> cobro real hecho y medido.
 >
 > ✅ **Y el mismo día la recorrió él en producción con una tarjeta denegada**, que
 > es lo que baja el riesgo de esa decisión casi a cero: lo único sin ejercitar en
@@ -3556,7 +3575,246 @@ criterio con el hover mirado. Lo que hay que saber:
 el **blanco sobre el relleno de marca** sigue en 3,10:1 en 42 sitios, y arreglarlo
 es mover la identidad.
 
+## 2 untricies. El 1 de diciembre de 2026 — el día entero
+
+El día más largo en mucho tiempo, y en tres partes: por la mañana se **publicó
+en producción** todo lo que quedaba y se construyó **`vehicleBlocks`**; por la
+tarde Dorel decidió sobre la lista entera —**nueve** decisiones—; y por la noche
+cayeron el color, el anillo de foco y el calendario de la web. Al cerrar, **no
+queda nada por desplegar y las dos ramas están en el mismo commit**.
+
+La tabla de sus decisiones, con lo que salió de cada una, está en
+[mejoras-pendientes.md](mejoras-pendientes.md) § 1 de diciembre (tarde). Aquí va
+lo que hay que llevarse.
+
+### Apartar días de un coche (N-49) — y las tres salidas que parecían valer
+
+Lo pidió así: *«si tengo no disponible un coche durante 3 días a futuro, por un
+mantenimiento o algo, no sé cómo marcar aquellos días sin paralizar por el estado
+de mantenimiento todo el alquiler de este coche»*. Lo importante no es la
+colección nueva, es **por qué ninguna de las tres cosas que ya había servía** —y
+está medido, no supuesto:
+
+| lo que uno intenta | qué hace de verdad |
+|---|---|
+| una **reserva ficticia** | necesita un **cliente** ficticio, que entra en la lista y en cada `clientSnapshot`; después el resumen de las 9:00 anuncia una entrega que nadie hará y el aviso de las 10:00 **redacta un WhatsApp de prórroga** a ese cliente inventado |
+| `status: 'maintenance'` | en el backoffice **no bloquea** —se ofrece con aviso— y en la web **quita el coche del escaparate**: desaparecen su ficha y su posicionamiento, con tres días y con trescientos |
+| `status: 'out_of_service'` | bloquea en **todas** las fechas |
+
+⚠️ **Y el estado no sobrevive a un alquiler**: el parte de entrega lo pone
+`rented` y `statusAfterReturn()` lo devuelve a `available`. El estado es un hecho
+de **hoy** y esto es una intención a **futuro**.
+
+Lo que hay hoy: se marcan en el calendario de la pestaña **Reservas** de la ficha
+del coche, con motivo y nota. ⚠️ **Son CUATRO los consumidores**, y ahí está todo
+el riesgo: `checkVehicleAvailability()`, `searchAvailability()`, `occupiedDays()`
+del calendario y `ventanasOcupadas()` en la API pública. Enseñárselo a tres de
+los cuatro es exactamente cómo la ITV acabó bloqueando en el backoffice y no en
+la web.
+
+⚠️ **`rented_by_owner` es un motivo de negocio, no un relleno de la lista.** Lo
+explicó él: *«un coche de un colaborador se puede alquilar por cuenta del cliente
+porque el coche es suyo, o me puede decir de tal fecha a tal fecha lo tiene un
+amigo mío alquilado y yo no pinto nada en esto»*. Ahí no hay contrato nuestro, ni
+precio, ni filas de cobro. **Lo que NO existe, y es deliberado, es un «lo alquilo
+yo sin reserva»**: eso sería dinero fuera de los libros, y para «se lo lleva sin
+pagar» ya está la entrega a crédito.
+
+⚠️ **Y recorrer el flujo en pantalla destapó un DÍA de desfase que ningún test
+habría cazado.** Apartados el 10, 11 y 12 desde Madrid, la web pintaba ocupados
+el **9, 10 y 11**: `Timestamp.fromDate(medianoche local)` es
+`2026-12-09T23:00:00Z` y la Cloud Function corre en **UTC** y lee las partes con
+`getFullYear/Month/Date`. Hoy se guarda a **mediodía UTC**, que cae en el mismo
+día natural leído desde cualquier huso. Misma razón que el mediodía de
+`diaDeReferencia()`.
+
+⚠️ **Y mi primer test del lado de las functions estaba MAL**: afirmaba
+`getUTCDate()`, que solo se cumple si quien lee está en UTC — y vitest corre en
+Madrid. Un test que pasa por donde corre no prueba nada del huso. El control de
+verdad vive en el spec de la app.
+
+### La ITV deja de bloquear (M-71) — segunda reversión de la misma raya
+
+Palabras suyas: *«no bloqueamos por algo que a futuro se resuelve en una hora.
+que la gente reserve y luego ya yo pasaré la itv o pagaré el seguro renovado… no
+tiene sentido bloquear ni backoffice ni pública. avisar sí, con rojo»*. Y la
+alternativa la puso él mismo: *«cuando caduca la itv, yo pongo un recordatorio y
+al mismo tiempo bloqueo el día para esto»* — que es justo N-49.
+
+⚠️ **Es la SEGUNDA vez que esta raya se mueve, y las dos las pidió él**: avisaba
+hasta el 21 de septiembre, bloqueó del 21 de septiembre al 1 de diciembre, y
+hoy avisa en **rojo**. La tabla con las tres etapas está en `CLAUDE.md`, porque
+lo que se repite es la pregunta.
+
+⚠️ **Lo que se PIERDE hay que decirlo, porque no es poco.** La entrega era el
+último portón —`completePickupInspection()` lanzaba— y el único punto que se
+enteraba de una ITV escrita **después** de crear la reserva. A partir de aquí lo
+único que separa un coche sin papeles de uno con ellos son el aviso rojo del
+buscador, el de la ficha y el correo de las 9:00.
+
+⚠️ **Y el aviso del correo tuvo que cambiar por el otro lado**: decía «este coche
+no se puede alquilar hasta pasarla», que volvió a quedarse sin respaldo. Hoy dice
+«el coche saldría sin ella». Es la misma trampa que ya tuvo cuando lo decía de un
+cambio de aceite: **un aviso que el sistema no respalda se deja de creer, y
+arrastra a los que sí**.
+
+### VeriFactu, aparcado y protegido — y la trampa del descubrimiento
+
+Palabras suyas, que valen como instrucción permanente: *«verifactu queda aparcado
+hasta el año que viene. no me lo recuerdes más y protege para que no se suban las
+funciones por error»*. ⚠️ **No se saca el tema, no se propone desplegarlo y no se
+cuentan semanas** hasta que él lo reabra.
+
+Son **dos capas**, y la primera tiene un detalle que cuesta descubrir:
+
+1. **Las cinco de la AEAT no existen en el manifiesto de producción**: `index.ts`
+   las exporta como `undefined` cuando `GCLOUD_PROJECT` es el de producción, y el
+   cargador de `firebase-functions` solo recoge lo que tenga `__endpoint`.
+   ⚠️ **`VELTO_VERIFACTU_ENABLED` no vale como guardián**: `prepare()` llama a
+   `loadCodebases()` **antes** que a `loadUserEnvs()`, así que el `.env` del
+   proyecto **no está cargado** en el descubrimiento. Lo único con identidad que
+   llega es `GCLOUD_PROJECT`, y trae el **projectId**, nunca el alias `prod`.
+   ⚠️ **Y el modo de fallo es «no protege», jamás «borra las de desarrollo»**:
+   sin la variable el `===` es falso y las cinco se exportan. La dirección
+   contraria las haría desaparecer del manifiesto de desarrollo en silencio y el
+   siguiente despliegue **las borraría**. Hay un test del cuarto caso.
+2. **`deploy:prod:functions` ya no es `--only functions` a secas**, que era el
+   cañón cargado: ahora exige nombres y si no se los das, se niega.
+
+⚠️ **Medido contra el manifiesto real**, que es lo que lo hace creíble: **40**
+endpoints con `GCLOUD_PROJECT=velto-store` y **35 sin ninguna de la AEAT** con
+`rentalcar-veltomobility`.
+
+⚠️ **Consecuencia que hay que tener en la cabeza: el manifiesto ya NO es idéntico
+entre entornos.** La técnica de «si sale igual, no cambia nada de lo que se
+despliega» que este documento usa para dar un cambio por bueno pasa a ser **por
+proyecto**. Quien compare los dos dará por roto un cambio correcto.
+
+### Los mínimos de días, retirados — y la data manda
+
+*«Desactivamos avisos del mínimo. si alguien quiere un día, pues lo concedemos sin
+problema. si quieres desactiva del backoffice esta opción de mínimos de días para
+ser coherente»*. Ya no está en el formulario, ni en la ficha, ni en la tabla de
+datos de la web; el campo **se conserva en los documentos** y el formulario se lo
+sigue pasando al validador mientras quede algún coche cuya tabla empiece después
+del día 1, o su ficha no se podría guardar ni para cambiar una foto.
+
+⚠️ **Lo importante es que quitarlo NO basta: lo que impide alquilar un día es la
+TABLA de tramos.** Medido en producción con la API pública: **el Ford Custom no
+sale a 1 día y sí a 2**, por 200,95 €, porque su primer tramo empieza en el
+**2**. El campo no decidía casi nada, y lo poco que decidía era al revés de lo
+que parece — era el **permiso** para que la tabla empezara después del día 1.
+
+⚠️ **Y por el camino salió una afirmación pública FALSA**: la ficha del Ford
+anunciaba «Alquiler mínimo · 3 días» mientras la web vendía 2. Esa fila se
+retiró por eso, no por limpieza.
+
+### La noche: el color, el foco y el calendario de la web
+
+- **M-58 · el texto sobre el turquesa deja de ser blanco.** Decisión suya tras
+  ver las capturas. De **3,10 a 5,76:1** en 43 sitios, con `--text-on-accent`.
+- ⚠️ **El anillo de foco no estaba flojo: NO SE PINTABA.** `styles.scss` declara
+  `input:focus-visible { outline: … }` —(0,1,1)— y **dieciocho** componentes
+  declaran `.form-control:focus { outline: none }`, que con la encapsulación mide
+  **(0,3,0)**. Lo único que marcaba el foco era el borde de 1 px, a **2,76:1** en
+  tema claro. Hoy va por borde y halo, con regla global a (0,3,1): 5,23 / 5,15 /
+  4,49 / 3,99 en los cuatro temas.
+- ⚠️ **El hover del calendario público borraba el día elegido**, el mismo fallo
+  que ya se corrigió en el backoffice y que vuelve porque `background`
+  **sustituye**: el número quedaba a **1,57:1**. Medido después, **5,36:1**.
+- **El campo de fecha de la web es `readonly`**, abre con toda su superficie y
+  **encadena**: «Seleccionar» en la recogida cierra con fundido y abre la
+  devolución con una **semana** preseleccionada a las 10:00, y «Seleccionar» allí
+  cierra y pasa a precios. ⚠️ **Solo se funde el paso encadenado**: abrir un
+  calendario a mano sigue siendo instantáneo, porque lo que la animación explica
+  es que una cosa lleva a la otra.
+
+⚠️ **El `readonly` cambió TRES decisiones anteriores a la vez**, y por eso está
+escrito: la banda de 34 px que era lo único que abría con el ratón, el
+`cursor: pointer` que se reservaba al icono «porque el campo se puede escribir»,
+y el teclado, que antes tecleaba la fecha y ahora necesita `Enter` y `Espacio`.
+
+⚠️ **Y la duración del fundido vive en UN sitio.** Dorel la bajó de 600 a
+**400 ms** editando `FUNDIDO_MS`, y el CSS tenía los 600 escritos a mano: el
+panel se habría ocultado a mitad de la animación. Hoy el TypeScript se lo pasa al
+CSS (`--fundido`), así que el número está una sola vez.
+
+### Lo que salió al medir, y no estaba en ninguna lista
+
+- ⚠️ **La pantalla pública de pago podía DESHACER un cobro.**
+  `getPaymentCheckout` escribía en el documento en cada consulta, y entre otras
+  cosas `status: 'pending'`: se lee el pago, el webhook escribe `paid` un instante
+  después y la consulta lo devuelve a `pending` **con el dinero ya cobrado**. Hoy
+  solo escribe si el estado cambia de verdad. Importaba arreglarlo **antes** de
+  que a alguien se le ocurriera reconsultar en bucle para que la pantalla se
+  entere sola.
+- ⚠️ **El panel de visitas de Informes no seguía al filtro de fechas.** Todo el
+  dinero se recalcula en memoria al mover el rango, pero las visitas son la única
+  consulta acotada en Firestore y solo se pedían al cargar: la pantalla decía
+  «junio» y enseñaba los visitantes de todo el año.
+- ⚠️ **`payments.paidAt` tiene DOS tipos de Firestore dentro de producción ahora
+  mismo**: 13 filas con un mapa y **una** con un `Timestamp` de verdad —la del
+  primer cobro con tarjeta—, porque la escribe el webhook con
+  `serverTimestamp()`. Un `where('paidAt','>=',…)` devolvería 1 de 14. Es la
+  razón de fondo por la que M-56 no se arregla como su título sugiere.
+- ⚠️ **Cloudflare bloquea a los rastreadores de IA DE VERDAD, con 403.** M-70
+  concluyó que «manda el `Allow`» razonando solo sobre el fichero, y es falso:
+  **GPTBot, ClaudeBot, CCBot y PerplexityBot reciben 403**; `OAI-SearchBot`,
+  `ChatGPT-User`, `Claude-SearchBot`, Bingbot y Googlebot, 200. Para su objetivo
+  —salir en los GPT— la noticia es mixta: ChatGPT y Claude ya pueden citarle y
+  **Perplexity no le ve en absoluto**. No hay nada que cambiar en el repositorio:
+  es un interruptor de su panel.
+
+### Dos cosas de método, cada una con su precio pagado
+
+1. ⚠️ **Edit antes que reemplazo con script.** Dos sustituciones hechas con
+   `node -e` **fallaron en silencio** —comillas y CRLF— y solo las cazó
+   `npm run build`, con un error que señalaba a otra cosa («Argument of type
+   'Event' is not assignable to 'DateRange'»). En un repositorio con CRLF y
+   plantillas llenas de comillas, el reemplazo scriptado es una herramienta que
+   no dice cuándo no ha hecho nada.
+2. ⚠️ **Un test que pasa solo y falla en la tanda puede ser un PLAZO, no un
+   fallo.** `aeat-fuera-de-produccion.spec.ts` cayó a los **5.018 ms**: carga el
+   manifiesto de verdad dos veces, y eso no cabe en el plazo por defecto. Leído
+   como fallo lógico, lleva a buscar un error que no existe.
+
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
+
+⚠️ **A 1 de diciembre de 2026, al cerrar: NADA DE CÓDIGO, y esta vez incluye
+producción.** Los dos sitios de hosting publicados por el CI, y las reglas y las
+functions a mano.
+
+⚠️ **Lo único que `master` no tiene es el commit de DOCUMENTACIÓN del cierre**
+—este mismo, con el repaso del día y los números remedidos—, que se queda en
+`develop` porque un merge es un despliegue y lo decide Dorel. No afecta a nada
+publicado: la documentación no viaja en el bundle. Se comprueba con
+`git log --oneline origin/master..origin/develop`, no leyendo esta línea.
+
+- **Reglas de Firestore**, con `vehicleBlocks`, en los dos proyectos.
+- **Ocho functions por nombre y en cuatro tandas** —`publicVehicleDetail`,
+  `checkPublicAvailability`, `publicVehicles`, `createBookingRequest`,
+  `getPaymentCheckout`, `createRedsysPaymentLink`, `sendDailyDigest` y
+  `previewDailyDigest`—, todas con `Successful update operation`.
+
+⚠️ **En tandas de dos, no las ocho de golpe**, que es la regla de la cuota de
+CPU de Cloud Run. Y en producción **por nombre obligatoriamente**, que desde hoy
+lo exige el propio script.
+
+- **Comprobado en lo desplegado**, que es la regla de esta casa:
+  `functions:list --project prod --json` da **35** y **ninguna** de la AEAT; el
+  CSS del backoffice de producción contiene `--text-on-accent`, `--focus-ring` y
+  `bloque-campos`; y el chunk `buscador.*.js` que sirve `veltomobility.com`
+  tiene **el mismo hash** que la build local, con `picker-propio--todo`,
+  `calendario:seleccionado` y `readOnly` dentro.
+
+⚠️ **El orden se respetó: ninguna de las ocho cambia la FORMA de su respuesta.**
+Las públicas solo añaden los días apartados a una lista que ya existía, así que
+un bundle anterior los ignora sin romperse.
+
+⚠️ **Lo único que sigue sin desplegarse a propósito es `storage.rules`**, que
+difiere del desplegado **solo en un comentario** — el que afirmaba en falso que
+la pantalla de firma no toca Storage. Entra con el siguiente despliegue de reglas
+que haya por otro motivo.
 
 ⚠️ **A 30 de noviembre de 2026, al cerrar: NADA.** Las tres functions del día
 están en los dos entornos y no hay frontend que publicar — el cambio es todo de
@@ -3895,13 +4153,14 @@ que tener en la cabeza al retomar:
 
 | Qué | A quién espera | Qué desbloquea |
 |---|---|---|
-| ~~El pase a producción del TPV~~ | ✅ **concedido y sustituido el 9 de noviembre de 2026** | producción cobra ya con el comercio **propio** (`370770240`/`001`/`live`, secret v3) y el `361040215` prestado se retiró. La cadena está probada allí con una **denegación a propósito** (aviso recibido, `9673`); **queda el primer cobro real**, de importe mínimo y devuelto, que es de Dorel |
+| ~~El pase a producción del TPV~~ | ✅ **concedido el 9 de noviembre y COBRANDO DE VERDAD desde el 1 de diciembre de 2026** | producción cobra con el comercio **propio** (`370770240`/`001`/`live`, secret v3) y el `361040215` prestado se retiró. El **primer cobro real está hecho** —lo confirmó Dorel y se midió: `POST` del servidor de Redsys (`195.76.9.187`, `Java/1.8.0_441`) respondido **200 en 2,74 s**—. ⚠️ Lo único sin ejercitar en `live` es la **devolución** con el comercio nuevo, y no es un detalle: se lee con otro rango de respuesta (`0900`–`0999`) |
 | ~~Rehacer `C-0SBXUX-2026`~~ | ✅ **decidido el 6 de noviembre: NO se rehace** | queda en pie la condición, no la tarea: ese PDF remite a unos datos del seguro que no imprime, así que **si hay un siniestro con ese alquiler**, esto se reabre. Los contratos nuevos ya salen bien |
 | ~~Encender el pago de la señal~~ | ✅ **encendido el 9 de noviembre de 2026**, a petición de Dorel | la web pública cobra ya de verdad. Redesplegadas `createSignalPayment` y `createBookingRequest` —las **dos**, porque la segunda lee la bandera también para el botón del correo—. No hizo falta hosting: el rewrite ya estaba. ⚠️ Se hizo **antes** del primer cobro mínimo de prueba, así que el primero que pague puede ser un cliente real — mitigado el mismo día recorriendo la vía en producción con una tarjeta **denegada** |
 | Que lo legal lo mire un abogado | un abogado | está escrito y es honesto, pero lo firma una empresa real |
 | Reseñas en la ficha | Dorel, pidiéndoselas a clientes | pesa más que todo el JSON-LD junto para «alquiler de coches Arganda» |
 | **La entrega a crédito de gate2fly: ¿se deja a mano o se le pone marca al cliente?** | Dorel | **hoy ya se puede entregar sin cobrar**, con «Saltar este paso» y motivo escrito (§ 2 septvicies), así que no hay nada bloqueado. Lo que está en su mano es si eso basta para un cliente que **repite** el acuerdo: tres opciones, de menos a más, en § 5 bis |
-| **M-70** · ¿los rastreadores de IA entran o no? | Dorel | hoy el `robots.txt` servido **se contradice**: Cloudflare inyecta `Disallow: /` para `GPTBot`, `ClaudeBot` y `Google-Extended`, y el nuestro les dice `Allow: /` — y al fusionarse gana el `Allow`, así que el bloqueo del panel **no surte efecto**. Para Google no cambia nada y el SEO está bien; lo que hay es una decisión tomada en dos sitios. Si se quiere de verdad, se resuelve en el repositorio |
+| ~~**M-70** · ¿los rastreadores de IA entran o no?~~ | ✅ **decidido el 1 de diciembre de 2026: que entren** | *«dejamos a los rastreadores de IA que hagan su función. nos interesa salir en los GPT»*. ⚠️ **Y el análisis de M-70 era FALSO**: Cloudflare no inyecta un `robots.txt` que se contradiga, **devuelve 403** — GPTBot, ClaudeBot, CCBot y PerplexityBot lo reciben; `OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, Bingbot y Googlebot pasan. O sea que ChatGPT y Claude **ya** pueden citarle y **Perplexity no le ve**. Nuestro `robots.txt` ya dice `Allow` a todos: no hay nada que tocar en el repositorio, es un **interruptor de su panel** |
+| **El primer tramo de tarifa del Ford Custom** | Dorel | su tabla empieza en el día **2**, así que ese coche **no se puede alquilar un día** — y eso ya no lo arregla ningún campo, porque los mínimos se retiraron el 1 de diciembre. Bajarlo a **1** abre el día suelto a **107,95 €** y **no mueve ningún precio** ya cotizado. Si ese importe no es el que quiere cobrar, lo que hay que mover es el `pricePerDay`, y **eso sí** cambia todos los precios de ese coche |
 
 ✅ **La ficha de Google está completa y cuadra con la web.** Contrastada el 31
 de octubre de 2026 contra el JSON-LD que sirve la web, enumerando las filas del

@@ -8,7 +8,7 @@
 > vieja. Lo que sí trae es lo que **no vive en el repositorio**: cómo trabaja
 > Dorel y qué se espera de ti.
 >
-> Última revisión: **9 de noviembre de 2026**.
+> Última revisión: **1 de diciembre de 2026**.
 
 ---
 
@@ -35,14 +35,21 @@ de septiembre de 2026.
 1. **`CLAUDE.md`** — entero. Es largo y cada aviso está ahí porque el fallo ya
    ocurrió una vez. No es documentación: es la memoria de los errores.
 2. **`docs/traspaso-sesion.md`** — dónde quedó todo. Empieza por
-   **§ 2 septvicies** (27 de noviembre: el aviso de la prórroga movido a las
-   **10:00**, y el saludo del cliente que **dependía del `cron` sin decirlo** —al
-   cambiar una hora programada, busca qué frases la daban por supuesta), sigue por
-   **§ 2 quinvicies** (7 de noviembre: ese mismo aviso cuando nació, y el resumen
-   diario que llevaba **dos meses** saliendo sin una sola entrega porque una fecha
-   de reserva está guardada como **mapa**), después **§ 2 ter** (qué falta por
-   desplegar: a 27 de noviembre **nada**, y la sección dice cómo volver a
-   medirlo) y **§ 5** (los huecos que solo puede cerrar él).
+   **§ 2 untricies** (1 de diciembre, el día entero: se publicó todo **en
+   producción**, nació **`vehicleBlocks`** —apartar días de un coche sin reserva
+   ficticia—, la **ITV dejó de bloquear** por segunda vez, **VeriFactu quedó
+   aparcado hasta 2027 y protegido**, y el calendario de la web pasó a
+   encadenar), sigue por **§ 2 quinvicies** (7 de noviembre: el resumen diario
+   que llevaba **dos meses** saliendo sin una sola entrega porque una fecha de
+   reserva está guardada como **mapa**), después **§ 2 ter** (qué falta por
+   desplegar: a 1 de diciembre **nada, producción incluida**, y la sección dice
+   cómo volver a medirlo) y **§ 5** (los huecos que solo puede cerrar él).
+
+   ⚠️ **Y dos cosas de ese día que cambian cómo se trabaja a partir de ahora:**
+   **VeriFactu no se menciona** —lo pidió expresamente— y **el manifiesto de
+   functions ya NO es idéntico entre entornos** (40 en desarrollo, 35 en
+   producción), así que la comprobación de «si sale igual, no cambia nada» pasa a
+   ser **por proyecto**.
 3. **`docs/mejoras-pendientes.md`** — la lista viva.
 4. **`FUNCIONAL.md`** — el negocio, si la tarea lo toca.
 
@@ -86,19 +93,18 @@ error**.
 Son **tres** suites, una por build:
 
 ```bash
-npm run build && npm test                  # backoffice: 988 tests en 41 ficheros
-npm --prefix functions run build && npm --prefix functions test   # 841 en 35
-npm --prefix web run build && npm --prefix web test               # 126 en 10
+npm run build && npm test                  # backoffice: 1050 tests en 43 ficheros
+npm --prefix functions run build && npm --prefix functions test   # 949 en 41
+npm --prefix web run build && npm --prefix web test               # 137 en 11
 npm --prefix web run check                 # astro check
 
 npm run i18n:audit && npm run css:audit && npm run spacing:audit && npm run rows:audit
-npm run lint    # linea base: 0 errores y 291 avisos
+npm run lint    # linea base: 0 errores y 293 avisos
 ```
 
 Las cifras están para comparar, no para alcanzar: lo que importa es que no bajen
-y que no haya ficheros en rojo. La de **functions** es del **9 de noviembre**
-—vuelta a medir ese día—; las otras tres, del **6**, y desde entonces no se ha
-tocado ni `src/` ni `web/`.
+y que no haya ficheros en rojo. **Las cuatro se midieron el 1 de diciembre de
+2026**, las tres suites y el lint, al cerrar la sesión.
 
 ⚠️ **`tsc` NO valida las plantillas y `strictTemplates` está activo**: hay que
 construir. Si sale un **error** de lint, es de lo que acabas de tocar; los 291

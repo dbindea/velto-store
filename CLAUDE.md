@@ -102,9 +102,15 @@ Cobertura actual — deliberadamente estrecha, centrada en lo que puede costar d
 - `payment-concept.util.spec.ts` — que un enumerado guardado como concepto **no se pinta en crudo**, en los dos lados (`functions/src/payment-concept.spec.ts` enumera además los 16 tipos, que el compilador no comprueba)
 - `functions/src/contracts/contract-snapshot.spec.ts` — compara **claves**, no valores: un campo del snapshot del contrato que nadie mapee hace fallar el test, que es lo único que impide que el PDF **firmado** vuelva a salir con menos datos que el generado
 
-**Los tres números, medidos el 6 de noviembre de 2026** — valen como línea base,
-no como objetivo: app **988** en 41 ficheros, functions **797** en 34, web
-**126** en 10, y el lint con **0 errores y 291 avisos**.
+**Los tres números, medidos el 1 de diciembre de 2026** — valen como línea base,
+no como objetivo: app **1.050** en 43 ficheros, functions **949** en 41, web
+**137** en 11, y el lint con **0 errores y 293 avisos**.
+
+⚠️ **Y esta línea ha envejecido tres veces**, así que no se copia: se mide. Aquí
+ponía 988 / 797 / 126 del 6 de noviembre, con la suite de functions **152 tests
+por debajo** de lo que ya había. Una cifra escrita a mano en un fichero no se
+entera de lo que se midió en otro — el mismo patrón que la tabla de functions
+desplegadas.
 
 ⚠️ **Y la suite de la web estuvo una semana verde en el CI y roja aquí.** Un
 `#!/usr/bin/env node` en un módulo importado desde un spec rompe la carga con
@@ -1506,10 +1512,11 @@ es la bandera sino `puedePagarSenal()`, y el importe sale de
 `importeSenal(quoteSnapshot.gross)` y **no de la petición**: lo que llega de fuera
 es un id y nada más.
 
-⚠️ **Se encendió ANTES del primer cobro mínimo en producción**, que sigue
-pendiente — o sea que el primero que pague por aquí puede ser un cliente de
-verdad. Fue decisión de Dorel con eso dicho. Lo que no puede pasar es un cargo
-perdido: sin firma válida la pasarela no cobra.
+⚠️ **Se encendió ANTES del primer cobro mínimo en producción**, así que durante
+tres semanas el primero que pagara por aquí podía ser un cliente de verdad. Fue
+decisión de Dorel con eso dicho, y lo que no podía pasar es un cargo perdido:
+sin firma válida la pasarela no cobra. ✅ **La ventana se cerró el 1 de diciembre
+de 2026**, con el primer cobro real hecho en producción y medido en el webhook.
 
 ⚠️ **La bandera se mide, no se lee del fichero.** Un `POST` a
 `/api/pagar-senal` con un id **bien formado que no existe** contesta `403
@@ -5591,10 +5598,11 @@ Tres decisiones que conviene conocer antes de tocarla:
   marca cien sitios correctos se apaga a la semana, y con ella se apaga el lint.
 - ⚠️ **Dos niveles con significados distintos.** `error` es algo que se arregla
   hoy y **hace fallar el comando**; `warn` es una deuda reconocida que no
-  bloquea. Hoy: **0 errores y 283 avisos**, que son 107 promesas sin esperar
-  —casi todas a propósito, un `router.navigate()` no se espera nunca— y 172 de
-  accesibilidad en plantillas. Se repasan por tandas y entonces se suben a
-  `error`; ponerlas en rojo el primer día es como se aprende a ignorar un lint.
+  bloquea. Medido el 1 de diciembre de 2026: **0 errores y 293 avisos**, que son
+  en su mayoría promesas sin esperar —casi todas a propósito, un
+  `router.navigate()` no se espera nunca— y accesibilidad en plantillas. Se
+  repasan por tandas y entonces se suben a `error`; ponerlas en rojo el primer
+  día es como se aprende a ignorar un lint.
 - ⚠️ **`functions/` se queda fuera**, y no por olvido: su tsconfig **excluye**
   los `*.spec.ts` —y no se puede tocar, porque `firebase deploy` sube todo lo
   que haya en `lib/`— así que sus tests darían un error de análisis. Entrarán el
@@ -6278,7 +6286,16 @@ cuota arriba — hay que ir por tandas de dos o tres, y las últimas de una en u
   ⚠️ **Y ahora los dos entornos comparten el CÓDIGO de comercio**, así que lo único que
   separa un cobro de prueba de uno real son `REDSYS_ENVIRONMENT` y qué versión del secret
   tenga cada proyecto. Antes el número los distinguía de un vistazo en cualquier log.
-  ⚠️ **Lo desplegado está medido y lo que falta es que el DINERO se mueva.** Las cuatro
+  ✅ **Y el DINERO ya se movió: el primer cobro real con el comercio propio es del 1 de
+  diciembre de 2026.** Lo confirmó Dorel —«primer pago en producción ya está realizado
+  todo con éxito»— y se midió donde se puede medir: un `POST` a
+  `redsysNotificationWebhook` desde **`195.76.9.187`** con
+  `User-Agent: Java/1.8.0_441` —el servidor de Redsys, no un navegador—, respondido
+  **200 en 2,74 s**. ⚠️ **Lo único que sigue sin ejercitarse en `live` es la
+  DEVOLUCIÓN**, y no es un detalle de calendario: se lee con un rango de respuesta
+  **distinto** (`0900`–`0999`), que es justo la trampa que ya hizo que una devolución
+  correcta pareciera un error.
+  ⚠️ **Lo desplegado está medido.** Las cuatro
   functions llevan el comercio, el terminal y el secret v3 —comprobado con
   `functions:list --json`, no a ojo— y producción sigue con 35. El procedimiento, las seis
   operaciones de test y la trampa de la clave —llega con una barra inicial que se pierde

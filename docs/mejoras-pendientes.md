@@ -43,15 +43,47 @@ con el ratón (ahora abre todo el campo), el `cursor: pointer` que se reservaba
 al icono «porque el campo se puede escribir» (ya no), y el teclado, que antes
 tecleaba la fecha y ahora necesita `Enter` y `Espacio` para abrir.
 
-⚠️ **El encadenado cuesta 1,2 s**, y está en una constante (`FUNDIDO_MS`) por
-eso. Medido en pantalla: fundido de salida a los 650 ms, el de devolución
-entrando a los 800 con **una semana** preseleccionada a las 10:00, y a los
-1.400 listo. En la portada «Seleccionar» en la devolución navega a `/reservar`;
-en resultados vuelve a buscar sin recargar. Las dos recorridas.
+⚠️ **El encadenado cuesta 0,8 s**, y está en una constante (`FUNDIDO_MS`) por
+eso: Dorel lo estimó en 600 ms al pedirlo y lo bajó a **400** el mismo día. El
+recorrido en pantalla se midió con los 600 —salida a los 650 ms, la devolución
+entrando a los 800 con **una semana** preseleccionada a las 10:00, lista a los
+1.400—, así que esos tiempos son los de entonces y hoy van un tercio más
+rápidos. En la portada «Seleccionar» en la devolución navega a `/reservar`; en
+resultados vuelve a buscar sin recargar. Las dos recorridas.
+
+⚠️ **Y la duración vive en UN sitio por un fallo que ese cambio destapó.** La
+animación la pinta el CSS y los 600 ms estaban escritos a mano allí, así que al
+bajar la constante el panel se habría **ocultado a mitad de la animación** —a los
+400, con el fundido corriendo hasta los 600—. Hoy el TypeScript le pasa
+`--fundido` al CSS. Es la clase de desajuste que no da ningún error: solo se ve
+como un parpadeo.
 
 ⚠️ **Y solo se funde el paso ENCADENADO.** Abrir un calendario a mano sigue
 siendo instantáneo y pulsar fuera lo cierra de golpe: lo que la animación
 explica es que una cosa lleva a la otra, no que el panel aparezca.
+
+### Al cerrar la sesión: todo desplegado, producción incluida
+
+| | |
+|---|---|
+| ramas | **todo el código** en las dos; en `develop` queda solo el commit de documentación del cierre |
+| hosting | los dos sitios, publicados por el CI en verde |
+| reglas de Firestore | los dos proyectos, con `vehicleBlocks` |
+| functions | **ocho** por nombre y en cuatro tandas, todas `Successful update operation` |
+| producción | **35** functions y **ninguna** de la AEAT, medido con `--json` |
+| tests | app **1.050** en 43 ficheros · functions **949** en 41 · web **137** en 11 |
+| auditorías | i18n, css, espaciado y filas, las cuatro en verde |
+| lint | **0 errores**, 293 avisos |
+
+⚠️ **Comprobado en lo publicado y no en el fuente**: el CSS del backoffice de
+producción contiene `--text-on-accent`, `--focus-ring` y `bloque-campos`, y el
+chunk `buscador.*.js` que sirve `veltomobility.com` tiene **el mismo hash** que
+la build local, con `picker-propio--todo`, `calendario:seleccionado` y
+`readOnly` dentro.
+
+⚠️ **Lo único sin desplegar, a propósito, es `storage.rules`** — difiere solo en
+un comentario. Entra con el siguiente despliegue de reglas que haya por otro
+motivo.
 
 ---
 
@@ -159,10 +191,10 @@ traerse los documentos para usar solo `.size`.
   los precios de ese coche. Lo mismo con el Toyota Corolla de desarrollo, que
   empieza en el 3.
 - ⬜ **El interruptor de Cloudflare**, si quiere que Perplexity y los
-  rastreadores de entrenamiento entren.
-- ⬜ **El blanco sobre el relleno de marca**: eligió «el texto deja de ser
-  blanco» y después pidió verlo. Las capturas están hechas; falta su visto bueno
-  para cambiarlo.
+  rastreadores de entrenamiento entren. Hoy ChatGPT y Claude ya le leen por sus
+  bots de búsqueda; **Perplexity no le ve en absoluto**.
+- ✅ ~~**El blanco sobre el relleno de marca**~~ — vio las capturas esa misma
+  noche y dijo «adelante con ello, cámbialos». Hecho y en producción.
 
 ---
 
@@ -1412,7 +1444,10 @@ contraste descrito en CLAUDE.md, «Tema y color».
 
 </details>
 
-### ⬜ M-59 · Los 291 avisos del lint
+### ⬜ M-59 · Los avisos del lint
+
+**293 el 1 de diciembre de 2026**, y la cifra se mide, no se lee: nació como 283
+y el título de esta misma sección llegó a decir 291.
 
 Deuda reconocida, no ruido: promesas sin esperar —la mayoría a propósito, un
 `router.navigate()` no se espera nunca— y accesibilidad en plantillas (`<div
