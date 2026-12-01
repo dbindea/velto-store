@@ -97,11 +97,33 @@
 > ⚠️ **Y aquí ponía `0c37f1a` y luego `fb0a17b`, y las dos envejecieron.** Se
 > comprueba con `git log --oneline -1 master`, no leyendo esta línea.
 >
-> 📋 **Lo nuevo que dejó ese día son dos entradas de la lista**: **N-49** —apartar
-> días de un coche sin paralizarlo, con su diseño ya decidido y esperando el
-> visto bueno— y **M-71**, que salió midiéndolo: la web pública **no comprueba la
-> ITV ni el seguro**, así que anuncia disponible un coche que el backoffice no
-> deja alquilar.
+> 📋 **Y por la tarde del 1 de diciembre entraron nueve decisiones suyas**, con
+> N-49 y M-71 hechos. El detalle, en
+> [mejoras-pendientes.md](mejoras-pendientes.md) § 1 de diciembre (tarde). Lo
+> que hay que saber al retomar:
+>
+> - **`vehicleBlocks` existe**: se apartan días de un coche desde la pestaña
+>   Reservas de su ficha, sin reserva ficticia y sin tocar su estado. Cuatro
+>   consumidores preguntan a un util puro con su gemelo en functions.
+> - ⚠️ **La ITV y el seguro ya NO bloquean** —segunda reversión de esa raya, las
+>   dos pedidas por él—: avisan en rojo. Se pierde el último portón de la
+>   entrega, que era lo único que se enteraba de una ITV escrita **después** de
+>   crear la reserva.
+> - ⚠️ **VERIFACTU ESTÁ APARCADO HASTA 2027 Y NO SE RECUERDA.** Palabras suyas:
+>   *«no me lo recuerdes más y protege para que no se suban las funciones por
+>   error»*. Las cinco de la AEAT **no existen en el manifiesto de producción** y
+>   `deploy:prod:functions` exige nombres. Medido: 40 endpoints en desarrollo, 35
+>   y ninguna de la AEAT en producción.
+> - ⚠️ **El manifiesto ya NO es idéntico entre entornos**, así que la técnica de
+>   «si sale igual, no cambia nada» pasa a ser por proyecto.
+> - ⚠️ **Cloudflare bloquea a los rastreadores de IA DE VERDAD** —403, no un
+>   `robots.txt` que se contradice como decía M-70—. ChatGPT y Claude sí pueden
+>   leer la web (sus bots de búsqueda pasan); **Perplexity no**. Él quiere que
+>   entren: es un interruptor de su panel, no del repositorio.
+> - ⚠️ **Y recorrer el flujo en pantalla destapó un día de desfase** entre lo que
+>   el operador aparta y lo que la web pinta: las fechas se guardaban a
+>   medianoche local y la function las lee en UTC. Hoy se guardan a mediodía UTC.
+>   Ningún test lo habría cazado; se vio mirando.
 >
 > ⚠️ **Lo primero que el barrido borrará en producción es UN presupuesto, el 23
 > de diciembre de 2026** —el del 23 de septiembre, cumplidos sus 90 días—.
