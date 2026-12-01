@@ -13,7 +13,7 @@ import {
 } from '@angular/fire/firestore';
 import { AuthService } from '@core/auth/auth.service';
 import { VehicleBlock, VehicleBlockReason } from '@shared/models/vehicle-block.model';
-import { blockDayRange } from '@shared/utils/vehicle-block.util';
+import { blockDayRange, dayAtNoonUtc } from '@shared/utils/vehicle-block.util';
 import { cleanForFirestore } from '@shared/utils/firestore-clean.util';
 
 /**
@@ -83,9 +83,18 @@ export class VehicleBlockService {
    * error**. Es lo que dejó el resumen diario de las 9:00 dos meses sin una
    * sola entrega.
    *
-   * ⚠️ **Y las dos se guardan a MEDIANOCHE local.** Un bloqueo es un día
-   * entero, no un instante: con la hora dentro, el mismo día apartado podría
-   * caer en uno u otro según desde dónde se lea.
+   * ⚠️ **Y las dos se guardan a MEDIODÍA UTC, no a medianoche local.** Esto no
+   * es una manía: con medianoche local se corría un día entero, y se vio en
+   * pantalla el 1 de diciembre de 2026. Apartando el 10, 11 y 12 desde Madrid
+   * (UTC+1), lo guardado era `2026-12-09T23:00:00Z`; la Cloud Function corre en
+   * **UTC** y lee las partes de la fecha con `getFullYear/Month/Date`, así que
+   * veía el **9** — y la web pintaba ocupados el 9, 10 y 11 mientras el
+   * backoffice apartaba el 10, 11 y 12. Un día de diferencia entre lo que el
+   * operador marca y lo que el cliente ve.
+   *
+   * El mediodía UTC cae en el mismo día natural leído desde cualquier huso
+   * entre −11 y +11, así que las dos lecturas coinciden. Es la misma razón por
+   * la que `diaDeReferencia()` usa mediodía en los avisos programados.
    */
   async create(data: {
     vehicleId: string;
@@ -94,8 +103,6 @@ export class VehicleBlockService {
     reason: VehicleBlockReason;
     notes?: string;
   }): Promise<string> {
-    const medianoche = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
     const payload = cleanForFirestore({
       vehicleId: data.vehicleId,
       reason: data.reason,
@@ -104,8 +111,8 @@ export class VehicleBlockService {
 
     const created = await addDoc(this.ref, {
       ...payload,
-      from: Timestamp.fromDate(medianoche(data.desde)),
-      to: Timestamp.fromDate(medianoche(data.hasta)),
+      from: Timestamp.fromDate(dayAtNoonUtc(data.desde)),
+      to: Timestamp.fromDate(dayAtNoonUtc(data.hasta)),
       createdAt: serverTimestamp(),
       createdBy: this.auth.authorizedUser()?.email || null
     });

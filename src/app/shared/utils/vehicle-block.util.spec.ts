@@ -6,6 +6,7 @@ import {
   blockForRange,
   blockProblem,
   blockedDays,
+  dayAtNoonUtc,
   MAX_BLOCK_DAYS
 } from '@shared/utils/vehicle-block.util';
 
@@ -167,5 +168,54 @@ describe('blockProblem', () => {
     const hasta = new Date(desde);
     hasta.setDate(hasta.getDate() + MAX_BLOCK_DAYS - 1);
     expect(blockProblem(desde, hasta, sinReservas)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// El día que se guarda, y el huso horario
+//
+// ⚠️ Este bloque existe por un fallo que se vio EN PANTALLA el 1 de diciembre
+// de 2026: con las fechas a medianoche local, apartar el 10, 11 y 12 desde
+// Madrid guardaba `2026-12-09T23:00:00Z` y la web pintaba ocupados el 9, 10 y
+// 11. El backoffice y el cliente decían cosas distintas con un día de
+// diferencia, y nada fallaba.
+// ---------------------------------------------------------------------------
+
+describe('dayAtNoonUtc', () => {
+  it('guarda el día que se marcó, a mediodía UTC', () => {
+    const d = dayAtNoonUtc(new Date(2026, 11, 10, 0, 0, 0));
+    expect(d.toISOString()).toBe('2026-12-10T12:00:00.000Z');
+  });
+
+  it('la hora del día marcado da igual: solo cuenta el día', () => {
+    const a = dayAtNoonUtc(new Date(2026, 11, 10, 0, 0, 0));
+    const b = dayAtNoonUtc(new Date(2026, 11, 10, 23, 59, 59));
+    expect(a.getTime()).toBe(b.getTime());
+  });
+
+  /**
+   * ⚠️ El control, y la razón de ser de toda la función: leído con las partes
+   * **UTC** —que es como lo lee la Cloud Function, porque corre en UTC— tiene
+   * que salir el MISMO día que marcó el operador. Con medianoche local salía el
+   * anterior.
+   */
+  it('leído en UTC sale el mismo día que se marcó', () => {
+    const d = dayAtNoonUtc(new Date(2026, 11, 10, 0, 0, 0));
+    expect(d.getUTCFullYear()).toBe(2026);
+    expect(d.getUTCMonth()).toBe(11);
+    expect(d.getUTCDate()).toBe(10);
+  });
+
+  it('y leído en local también', () => {
+    const d = dayAtNoonUtc(new Date(2026, 11, 10, 0, 0, 0));
+    expect(d.getFullYear()).toBe(2026);
+    expect(d.getMonth()).toBe(11);
+    expect(d.getDate()).toBe(10);
+  });
+
+  it('lo guardado se vuelve a leer como el mismo día', () => {
+    const guardado = { seconds: Math.floor(dayAtNoonUtc(new Date(2026, 11, 10)).getTime() / 1000) };
+    const r = blockDayRange({ vehicleId: 'v1', reason: 'other', from: guardado, to: guardado });
+    expect(r?.desde.getDate()).toBe(10);
   });
 });

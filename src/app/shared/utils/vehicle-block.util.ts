@@ -54,6 +54,28 @@ function inicioDeDia(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+/**
+ * El día que el operador marcó, convertido al instante que se guarda.
+ *
+ * ⚠️ **MEDIODÍA UTC, y no medianoche local.** Costó un día entero de
+ * desajuste, visto en pantalla el 1 de diciembre de 2026: apartando el 10, 11 y
+ * 12 desde Madrid (UTC+1), lo guardado era `2026-12-09T23:00:00Z`, y la Cloud
+ * Function —que corre en **UTC** y lee las partes con `getFullYear/Month/Date`—
+ * veía el **9**. La web pintaba ocupados el 9, 10 y 11 mientras el backoffice
+ * apartaba el 10, 11 y 12.
+ *
+ * El mediodía UTC cae en el mismo día natural leído desde cualquier huso entre
+ * −11 y +11, así que las dos lecturas coinciden. Misma razón que el mediodía de
+ * `diaDeReferencia()` en los avisos programados.
+ *
+ * ⚠️ **Vive aquí y no dentro del servicio** porque es justo la clase de cuenta
+ * que se rompe en silencio: el bloqueo se guarda, la pantalla lo pinta bien y
+ * lo que falla está a un huso de distancia.
+ */
+export function dayAtNoonUtc(d: Date): Date {
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0));
+}
+
 /** El tramo de días de un bloqueo, ya leído. `null` si no se puede interpretar. */
 export function blockDayRange(block: VehicleBlock): { desde: Date; hasta: Date } | null {
   const desde = fechaEstricta(block?.from);

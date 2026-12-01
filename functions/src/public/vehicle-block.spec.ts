@@ -59,3 +59,40 @@ describe('los días que la web acaba pintando', () => {
     expect(dias).toEqual(['2027-03-10']);
   });
 });
+
+/**
+ * ⚠️ El lado que destapó el fallo. La function corre en **UTC**, así que lee el
+ * día con las partes UTC del instante guardado. Con los bloqueos a medianoche
+ * de Madrid, apartar el 10 guardaba `2026-12-09T23:00:00Z` y aquí salía el
+ * **9**: la web pintaba un día antes que el backoffice. Hoy se guardan a
+ * mediodía UTC (`dayAtNoonUtc()` en la app) y las dos lecturas coinciden.
+ */
+describe('el día guardado se lee igual desde UTC', () => {
+  const mediodiaUtc = (y: number, m: number, d: number) => ({
+    seconds: Math.floor(Date.UTC(y, m - 1, d, 12, 0, 0) / 1000),
+    nanoseconds: 0
+  });
+
+  it('un bloqueo guardado a mediodía UTC pinta los días que se marcaron', () => {
+    const v = ventanaDeBloqueo({ from: mediodiaUtc(2026, 12, 10), to: mediodiaUtc(2026, 12, 12) })!;
+    const dias = diasOcupados([v], new Date(2026, 11, 8), 10);
+    expect(dias).toEqual(['2026-12-10', '2026-12-11', '2026-12-12']);
+  });
+
+  /**
+   * ⚠️ **Lo que NO se puede comprobar aquí, y conviene saber por qué.** El
+   * desajuste solo se ve cuando quien LEE está en UTC, y esta suite corre en la
+   * hora de la máquina —Madrid—: con medianoche de Madrid guardada, aquí sale
+   * el día bueno y en la function el anterior. O sea que un test de esto en
+   * este fichero pasaría siempre y no cazaría nada.
+   *
+   * El control de verdad está en `vehicle-block.util.spec.ts` de la app, y es
+   * la propiedad que hace que las dos lecturas coincidan: el instante que se
+   * guarda cae en el **mismo día natural** leído con las partes UTC y con las
+   * locales. Eso sí es cierto en cualquier huso.
+   */
+  it('y el primer día del rango sigue siendo el marcado', () => {
+    const v = ventanaDeBloqueo({ from: mediodiaUtc(2026, 12, 10), to: mediodiaUtc(2026, 12, 10) })!;
+    expect(v.inicio.getDate()).toBe(10);
+  });
+});
