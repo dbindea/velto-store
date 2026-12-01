@@ -126,8 +126,8 @@ function diasDeLaSemana(): string[] {
   return Array.from({ length: 7 }, (_, i) =>
     DIA_CORTO.format(new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + i)).replace(
       /\.$/,
-      ''
-    )
+      '',
+    ),
   );
 }
 
@@ -143,18 +143,24 @@ interface Panel {
 /**
  * Lo que dura cada fundido del encadenado, en milisegundos.
  *
- * ⚠️ **Es lo que pidió Dorel el 1 de diciembre de 2026** —«un fade-out de 0,6 s
- * … y que se abra el de devolución con fade-in de 0,6 s»— y conviene saber lo
- * que cuesta: encadenados son **1,2 s** desde que se pulsa «Seleccionar» hasta
- * que el segundo calendario está listo. Está en una constante por eso: se
- * cambia aquí y en un sitio.
+ * Lo pidió Dorel el 1 de diciembre de 2026 estimando 600 ms y lo bajó a **400**
+ * el mismo día viéndolo correr. Encadenados son **0,8 s** desde que se pulsa
+ * «Seleccionar» hasta que el segundo calendario está listo.
+ *
+ * ⚠️ **Es el ÚNICO sitio donde vive el número, y hubo que hacerlo así.** La
+ * animación la pinta el CSS, así que al principio los 600 ms estaban escritos
+ * en los dos lados: al bajar la constante a 400, el panel se habría ocultado
+ * **a mitad del fundido** —el temporizador a 480 ms y la animación todavía
+ * corriendo hasta 600— y el cierre se vería cortar. Ahora el valor viaja al CSS
+ * como `--fundido` desde `crearPanel()`, que es lo que impide que vuelvan a
+ * discrepar.
  *
  * ⚠️ **Y solo se funde el ENCADENADO.** Abrir un calendario a mano sigue siendo
  * instantáneo: medio segundo de espera cada vez que se pulsa un campo se nota
  * en seguida, y lo que la animación explica aquí es que **una cosa lleva a la
  * otra**, no que el panel aparezca.
  */
-export const FUNDIDO_MS = 600;
+export const FUNDIDO_MS = 400;
 
 /**
  * Espera a que termine la animación, o al plazo, lo que llegue antes.
@@ -191,6 +197,14 @@ function crearPanel(): Panel {
   raiz.className = 'calendario';
   raiz.setAttribute('role', 'dialog');
   raiz.setAttribute('aria-label', 'Elegir fecha y hora');
+  /*
+   * ⚠️ **La duración del fundido viaja de aquí al CSS, y no al revés.** Escrita
+   * en los dos sitios, bajarla en la constante dejaría la animación corriendo
+   * más de lo que el temporizador espera y el panel se ocultaría a medio
+   * fundido. Es el mismo motivo por el que el IVA tiene un solo valor: dos
+   * copias del mismo número acaban discrepando.
+   */
+  raiz.style.setProperty('--fundido', `${FUNDIDO_MS}ms`);
   /*
    * ⚠️ **`popover` y no un `z-index` alto**, y esto es lo que decide que se
    * vea. En esta página hay un `<dialog>` abierto con `showModal()` —el de «Que
@@ -248,7 +262,7 @@ function crearPanel(): Panel {
       botonNav('‹', 'Mes anterior', () => {
         mesVisible = sumarMeses(mesVisible, -1);
         pintar();
-      })
+      }),
     );
     const rotulo = document.createElement('span');
     rotulo.className = 'calendario__mes';
@@ -259,7 +273,7 @@ function crearPanel(): Panel {
       botonNav('›', 'Mes siguiente', () => {
         mesVisible = sumarMeses(mesVisible, 1);
         pintar();
-      })
+      }),
     );
     raiz.append(cabecera);
 
@@ -356,7 +370,9 @@ function crearPanel(): Panel {
     const hoy = new Date();
     if (!fueraDeRango(hoy, minLim, maxLim)) return hoy;
     if (minLim && !fueraDeRango(minLim, minLim, maxLim)) return new Date(minLim);
-    const primera = rejillaDelMes(mesVisible, { min: minLim, max: maxLim }).find((c) => !c.bloqueada);
+    const primera = rejillaDelMes(mesVisible, { min: minLim, max: maxLim }).find(
+      (c) => !c.bloqueada,
+    );
     return primera ? primera.fecha : hoy;
   }
 
@@ -381,8 +397,7 @@ function crearPanel(): Panel {
      * columna de horas se estaba negando a ofrecer.
      */
     const base = () =>
-      elegida ??
-      new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), horaBase, mins[0] ?? 0);
+      elegida ?? new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), horaBase, mins[0] ?? 0);
 
     /*
      * ⚠️ **La hora se elige EN PUNTO, y aquí había una columna de minutos.**
@@ -403,7 +418,7 @@ function crearPanel(): Panel {
         corregirFueraDeRango();
         escribir(elegida);
         pintar();
-      })
+      }),
     );
     return caja;
   }
@@ -412,7 +427,7 @@ function crearPanel(): Panel {
     etiqueta: string,
     valores: number[],
     elegido: number | null,
-    alElegir: (v: number) => void
+    alElegir: (v: number) => void,
   ) {
     const col = document.createElement('div');
     col.className = 'calendario__columna';
@@ -507,7 +522,7 @@ function crearPanel(): Panel {
         ahora.getMonth(),
         ahora.getDate(),
         ahora.getHours(),
-        ahora.getMinutes()
+        ahora.getMinutes(),
       );
       corregirFueraDeRango();
       escribir(elegida);
@@ -698,9 +713,7 @@ function crearPanel(): Panel {
       // aparecer y saltar de sitio.
       if (opciones?.fundido) {
         raiz.classList.add('calendario--entrando');
-        void alTerminar(raiz, FUNDIDO_MS).then(() =>
-          raiz.classList.remove('calendario--entrando')
-        );
+        void alTerminar(raiz, FUNDIDO_MS).then(() => raiz.classList.remove('calendario--entrando'));
       }
 
       document.addEventListener('scroll', alDesplazar, true);
@@ -902,10 +915,7 @@ export function montarCalendario(campo: HTMLInputElement): void {
  * distintas—, así que quien encadena es quien monta los campos; lo que necesita
  * de aquí es solo esta puerta.
  */
-export function abrirCalendario(
-  campo: HTMLInputElement,
-  opciones?: { fundido?: boolean }
-): void {
+export function abrirCalendario(campo: HTMLInputElement, opciones?: { fundido?: boolean }): void {
   if (mandaElNativo()) return;
   panel ??= crearPanel();
   panel.cerrar();

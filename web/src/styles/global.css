@@ -511,17 +511,24 @@ input.picker-propio--todo {
   to { opacity: 0; }
 }
 
-.calendario--entrando { animation: calendario-entra 600ms ease both; }
+/*
+ * ⚠️ **La duración la pone `fecha-panel.ts` en `--fundido`, no esta hoja.** El
+ * módulo espera `FUNDIDO_MS` antes de ocultar el panel; con el número escrito
+ * también aquí, bajarlo allí dejaba la animación corriendo de más y el cierre
+ * se veía cortar a medio fundido. El respaldo es por si el módulo no llegara a
+ * ejecutarse, y entonces no hay fundido que sincronizar.
+ */
+.calendario--entrando { animation: calendario-entra var(--fundido, 400ms) ease both; }
 
 .calendario--saliendo {
-  animation: calendario-sale 600ms ease both;
+  animation: calendario-sale var(--fundido, 400ms) ease both;
   /* Mientras se va no se puede pulsar: si no, un clic en el día que acaba de
      elegirse caería en un panel que ya no manda. */
   pointer-events: none;
 }
 
 /*
- * ⚠️ **Y quien pide menos movimiento no espera 1,2 segundos.** La cadena sigue
+ * ⚠️ **Y quien pide menos movimiento no espera los 0,8 segundos.** La cadena sigue
  * funcionando igual: lo que desaparece es la transición, no el paso.
  */
 @media (prefers-reduced-motion: reduce) {
