@@ -96,11 +96,22 @@ export class PaymentCheckoutComponent implements OnInit {
     if (!v?.paymentUrl || !v.formData || this.paying()) return;
     this.paying.set(true);
     try {
-      this.redsysService.openGateway({
-        paymentUrl: v.paymentUrl,
-        formData: v.formData,
-        reference: ''
-      });
+      /*
+       * ⚠️ **En la MISMA pestaña, al revés que en el backoffice.**
+       * `Ds_Merchant_UrlOK` ya devuelve al cliente a esta pantalla; abriendo
+       * una pestaña nueva, el retorno aterriza allí y ÉSTA se queda con el
+       * botón «Pagar» puesto, como si no hubiera pasado nada. Lo contó Dorel
+       * pagando en producción. Aquí no hay nada que perder al navegar: la
+       * pantalla se reconstruye sola con el id de la URL.
+       */
+      this.redsysService.openGateway(
+        {
+          paymentUrl: v.paymentUrl,
+          formData: v.formData,
+          reference: ''
+        },
+        { nuevaPestana: false }
+      );
     } finally {
       this.paying.set(false);
     }

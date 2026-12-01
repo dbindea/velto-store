@@ -117,6 +117,25 @@
     text-decoration: line-through;
   }
 
+  /**
+   * Apartado a mano: ni ocupado ni libre.
+   *
+   * ⚠️ **No se pinta igual que `ocupado`, y ésa es toda la razón de que sea un
+   * estado propio.** Los dos impiden elegir el día, pero un día ocupado lo
+   * ocupa un cliente —no se toca— y uno apartado lo apartó la agencia y se
+   * suelta de un clic. Pintados iguales, delante del calendario no hay forma de
+   * saber cuál de los dos se puede deshacer, que es justo la pregunta.
+   *
+   * Ámbar y rayado: ni la alarma del rojo —no pasa nada malo— ni el gris del
+   * pasado, que se lee como «esto ya no existe».
+   */
+  &.apartado {
+    background: var(--warning-bg);
+    color: var(--warning-color);
+    cursor: not-allowed;
+    text-decoration: line-through;
+  }
+
   &.pasado {
     background: transparent;
     color: var(--text-muted);
@@ -194,5 +213,10 @@
   .punto.ocupado {
     background: var(--error-bg);
     border: 1px solid var(--error-color);
+  }
+
+  .punto.apartado {
+    background: var(--warning-bg);
+    border: 1px solid var(--warning-color);
   }
 }

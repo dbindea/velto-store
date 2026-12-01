@@ -164,7 +164,7 @@ export function pickDay(rango: DateRange, dia: Date, ocupados: Set<string>): Dat
   return { desde: rango.desde, hasta: dia };
 }
 
-export type DayState = 'libre' | 'ocupado' | 'pasado';
+export type DayState = 'libre' | 'ocupado' | 'apartado' | 'pasado';
 
 /**
  * En qué estado está un día.
@@ -173,11 +173,30 @@ export type DayState = 'libre' | 'ocupado' | 'pasado';
  * 180 días porque el backend público solo comprueba eso; el backoffice lee las
  * reservas del coche enteras, así que un día lejano sin reserva está libre de
  * verdad y no «sin comprobar».
+ *
+ * ⚠️ **`apartado` es un estado PROPIO y no se funde con `ocupado`**, aunque los
+ * dos impidan elegir el día. Son cosas distintas y lo que se hace con ellas
+ * también: un día ocupado lo ocupa un cliente y no se toca; un día apartado lo
+ * apartó alguien de la agencia y se puede soltar de un clic. Pintados iguales,
+ * no hay forma de saber cuál de los dos se puede deshacer — que es exactamente
+ * la pregunta que se hace delante del calendario.
+ *
+ * ⚠️ **Y una reserva manda sobre un bloqueo**, en el orden de las dos
+ * preguntas: si por lo que sea un día tuviera las dos cosas, lo que hay que
+ * enseñar es la reserva, que es la que tiene un cliente detrás.
  */
-export function dayState(dia: Date, ocupados: Set<string>, hoy: Date): DayState {
+export function dayState(
+  dia: Date,
+  ocupados: Set<string>,
+  hoy: Date,
+  apartados?: Set<string>
+): DayState {
   const inicioHoy = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
   if (dia < inicioHoy) return 'pasado';
-  return ocupados.has(dayKey(dia)) ? 'ocupado' : 'libre';
+  const clave = dayKey(dia);
+  if (ocupados.has(clave)) return 'ocupado';
+  if (apartados?.has(clave)) return 'apartado';
+  return 'libre';
 }
 
 /** Dónde cae un día respecto al rango elegido, para pintarlo. */

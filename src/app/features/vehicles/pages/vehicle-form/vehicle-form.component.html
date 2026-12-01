@@ -605,29 +605,26 @@
                   <span class="suffix">€/km</span>
                 </div>
               </div>
-              <div class="form-group">
-                <label for="minimumRentalDays">{{
-                  'vehicles.pricing.minimumRentalDays' | translate
-                }}</label>
-                <input
-                  type="number"
-                  id="minimumRentalDays"
-                  [(ngModel)]="formData.minimumRentalDays"
-                  name="minimumRentalDays"
-                  min="1"
-                  class="form-control"
-                />
-                <!--
-                  ⚠️ Este campo NO rechaza nada: se enseña en la web y nadie lo
-                  comprueba al crear una reserva. La ayuda lo dice, y dice además
-                  qué SÍ lo impide — que la tabla de tramos empiece en ese día.
-                  Sin la segunda frase, la primera mentiría a quien ya lo tenga
-                  configurado así: ahí el mínimo se está exigiendo de verdad.
-                -->
-                <small class="field-hint">{{
-                  'vehicles.pricing.minimumRentalDaysHint' | translate
-                }}</small>
-              </div>
+              <!--
+                ⚠️ **Aquí había un «Mínimo de días de alquiler», y se retiró el
+                1 de diciembre de 2026.** Decisión de Dorel: *«desactivamos
+                avisos del mínimo. si alguien quiere un día, pues lo concedemos
+                sin problema. si quieres desactiva del backoffice esta opción de
+                mínimos de días para ser coherente»*.
+
+                No decidía casi nada: lo único que hacía era permitir que la
+                tabla de tramos empezara después del día 1, o sea que el campo
+                era el PERMISO para que existiera un coche inalquilable por un
+                día. Lo que de verdad impide alquilar un día sigue siendo que no
+                haya tramo que cubra ese día, y eso lo vigila
+                `validatePricingRules()`.
+
+                ⚠️ El campo **se conserva en los documentos** —los de Firestore
+                son solo aditivos— y el formulario sigue pasándoselo a la
+                validación mientras quede algún coche cuya tabla empiece
+                después del 1: sin eso, su ficha no se podría guardar ni para
+                cambiar una foto.
+              -->
             </div>
             <div class="form-group">
               <label class="checkbox-item">

@@ -27,9 +27,9 @@ import {
   VehicleMaintenance,
 } from '@shared/models/vehicle-maintenance.model';
 import {
-  blockingMaintenance,
+  papelCaducado,
   maintenanceOverdue,
-  type MaintenanceBlock,
+  type PapelCaducado,
   type MaintenanceDue
 } from '@shared/utils/vehicle-availability.util';
 import { toDate } from '@shared/utils/reservation-date.util';
@@ -107,7 +107,7 @@ export class VehicleMaintenanceService {
    * reserva y la entrega del coche. Con la consulta copiada tres veces, el día
    * que cambie —otro estado, otro campo de fecha— se arreglaría en dos sitios y
    * el tercero seguiría dejando salir el coche. La **regla** está en
-   * `blockingMaintenance()`, que es pura y tiene sus tests; esto solo trae los
+   * `papelCaducado()`, que es pura y tiene sus tests; esto solo trae los
    * datos.
    *
    * ⚠️ **Se consulta por `vehicleId` a secas.** Un `where('status','in',…)`
@@ -116,10 +116,10 @@ export class VehicleMaintenanceService {
    * camino que crea una reserva. Los mantenimientos de un coche son unas pocas
    * filas y el estado se filtra en memoria.
    */
-  async blockingFor(
+  async papelCaducadoDe(
     vehicleId: string,
     returnDateTime: Date
-  ): Promise<MaintenanceBlock | undefined> {
+  ): Promise<PapelCaducado | undefined> {
     const snap = await getDocs(query(this.maintenanceRef, where('vehicleId', '==', vehicleId)));
     const registros: MaintenanceDue[] = snap.docs.map((d) => {
       const m = d.data() as Partial<VehicleMaintenance>;
@@ -130,7 +130,7 @@ export class VehicleMaintenanceService {
         dueDate: cuando && !isNaN(cuando.getTime()) ? cuando : null
       };
     });
-    return blockingMaintenance(registros, returnDateTime);
+    return papelCaducado(registros, returnDateTime);
   }
 
   /**

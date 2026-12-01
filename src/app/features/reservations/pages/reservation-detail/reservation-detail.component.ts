@@ -46,7 +46,7 @@ import {
 import { Inspection, INSPECTION_STATUS_LABELS } from '@shared/models/inspection.model';
 import { toDate } from '@shared/utils/reservation-date.util';
 import { VehicleMaintenanceService } from '@features/vehicles/services/vehicle-maintenance.service';
-import type { MaintenanceBlock } from '@shared/utils/vehicle-availability.util';
+import type { PapelCaducado } from '@shared/utils/vehicle-availability.util';
 import {
   chargesVat,
   vatBreakdownOf,
@@ -156,7 +156,7 @@ export class ReservationDetailComponent implements OnInit {
    * Vive aquí y no en el `WorkflowContext` porque no es una condición de la
    * reserva —es del coche— y porque el workflow admite excepciones y esto no.
    */
-  vehicleBlock: MaintenanceBlock | null = null;
+  vehicleBlock: PapelCaducado | null = null;
   loading = true;
   generatingContract = false;
   creatingSigningLink = false;
@@ -498,7 +498,7 @@ export class ReservationDetailComponent implements OnInit {
    */
   private loadVehicleBlock(reservation: Reservation): void {
     this.maintenanceService
-      .blockingFor(reservation.vehicleId, toDate(reservation.returnDateTime))
+      .papelCaducadoDe(reservation.vehicleId, toDate(reservation.returnDateTime))
       .then((bloqueo) => (this.vehicleBlock = bloqueo ?? null))
       .catch((err) => console.error('Error loading vehicle maintenance block:', err));
   }
@@ -1790,13 +1790,14 @@ export class ReservationDetailComponent implements OnInit {
   /**
    * Returns the workflow decision for "start pickup inspection".
    *
-   * ⚠️ **La ITV y el seguro se miran ANTES de `decide()`, y no dentro.**
-   * `decide()` pasa por `canWithException`, que permite saltarse el paso
-   * documentando un motivo; un coche sin ITV no es un paso que saltarse. Es la
-   * misma excepción a la excepción que `canCreateReservationForClient()`.
+   * ⚠️ **La ITV y el seguro ya NO se miran aquí**, desde el 1 de diciembre de
+   * 2026. Hasta ese día un papel caducado cortocircuitaba la decisión antes de
+   * `decide()` y además escondía «Saltar este paso», porque el servicio se
+   * negaba igual y un botón que no hace nada es un fallo. Dorel lo revocó: el
+   * papel caducado **avisa en rojo** (`vehicleBlock`, que sigue cargándose para
+   * eso) y no impide entregar.
    */
   startPickupDecision(): WorkflowDecision {
-    if (this.vehicleBlock) return { ok: false, reason: this.vehicleBlock.message };
     return this.decide('startPickup', Workflow.canStartPickup);
   }
 

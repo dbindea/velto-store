@@ -631,7 +631,7 @@
       "titleRequired": "Enter what the maintenance is"
     },
     "fields": {
-      "blockingNoDate": "With no date, this reminder stops showing in Events and the car can be rented again.",
+      "blockingNoDate": "With no date, this reminder stops showing in Events.",
       "cost": "Cost",
       "description": "Description",
       "invoice": "Invoice / document",
@@ -1029,9 +1029,10 @@
       "perDay": "€/day",
       "searchFailed": "Availability could not be searched.",
       "maintenanceOverdue": "Roadworthiness test or servicing overdue",
-      "itvExpired": "The roadworthiness test (ITV) expires before the return date. It cannot be rented until it is passed.",
-      "insuranceExpired": "The insurance expires before the return date. It cannot be rented until it is renewed.",
-      "noTariff": "This vehicle has no rate for that length of rental. Check its pricing bands."
+      "itvExpired": "The roadworthiness test (ITV) expires before the return date: the car would go out without it.",
+      "insuranceExpired": "The insurance expires before the return date: the car would go out without it.",
+      "noTariff": "This vehicle has no rate for that length of rental. Check its pricing bands.",
+      "vehicleBlocked": "Days blocked on the car record"
     },
     "bookingConfirmation": {
       "copyLink": "Copy link",
@@ -1347,7 +1348,8 @@
       "past": "Past",
       "loading": "Loading availability…",
       "prevMonth": "Previous month",
-      "nextMonth": "Next month"
+      "nextMonth": "Next month",
+      "blocked": "Blocked"
     },
     "forVehicle": {
       "lockedTitle": "Reservation for this car",
@@ -1637,8 +1639,6 @@
       "manualPriceAllowed": "Allow manual price",
       "maxDays": "To",
       "minDays": "From",
-      "minimumRentalDays": "Minimum rental days",
-      "minimumRentalDaysHint": "It does not reject a shorter reservation: it is only shown on the website. To stop a shorter rental being sold, start the price table on that day.",
       "notAllowed": "No",
       "priceFrom": "From",
       "pricePerDay": "€/day",
@@ -1727,6 +1727,35 @@
         "C": "Enters Madrid and may park in the SER zone.",
         "ECO": "Enters Madrid and parks free in the SER zone (time limited).",
         "ZERO": "Enters Madrid with no restrictions and parks free in the SER zone."
+      }
+    },
+    "blocks": {
+      "title": "Blocked days",
+      "hint": "Mark on the calendar the days this car is not available to rent. It does not create a reservation or change the car status.",
+      "reason": "Reason",
+      "notes": "Note",
+      "notesPlaceholder": "Optional: garage, 100,000 km service…",
+      "add": "Block these days",
+      "empty": "This car has no blocked days.",
+      "remove": "Remove",
+      "removeTitle": "Remove the blocked days",
+      "removeConfirm": "Make these days available again?",
+      "saved": "Days blocked",
+      "saveFailed": "The days could not be blocked",
+      "removeFailed": "The blocked days could not be removed",
+      "loadFailed": "The blocked days could not be loaded",
+      "reasons": {
+        "maintenance": "Garage or service",
+        "repair": "Repair",
+        "ownUse": "Own use",
+        "rentedByOwner": "Rented outside Velto",
+        "other": "Other"
+      },
+      "errors": {
+        "datesRequired": "Mark at least one day on the calendar.",
+        "endBeforeStart": "The last day cannot be before the first one.",
+        "overlapsReservation": "Those days have a reservation. Cancel it before blocking them.",
+        "tooLong": "You cannot block more than a year at once."
       }
     }
   },
@@ -2114,7 +2143,7 @@
       "contractNotSigned": "The contract is not signed: the car cannot be handed over",
       "maintenanceOverdue": "Overdue: should be done as soon as possible",
       "invoiceDeadline": "The deadline to issue it is running out",
-      "maintenanceBlocking": "Expired: blocks renting this car"
+      "maintenanceBlocking": "Expired: the car cannot legally be driven like this"
     },
     "categories": {
       "payment": "Pay",

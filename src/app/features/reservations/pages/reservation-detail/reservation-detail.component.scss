@@ -84,6 +84,39 @@
   margin-top: 0.25rem;
 }
 
+/**
+ * El papel de circulación caducado: ITV o seguro.
+ *
+ * ⚠️ **En ROJO y no en ámbar, al revés que `.action-blocked`**, y la
+ * diferencia es la que pidió Dorel: el ámbar es «este paso está bloqueado por
+ * el workflow» —falta cobrar, falta firmar—, que es una cosa del trámite; esto
+ * es un coche que, tal cual está, no puede circular. Desde el 1 de diciembre de
+ * 2026 **no impide** entregar, así que el color es lo único que lo separa de un
+ * aviso cualquiera.
+ *
+ * ⚠️ **Y solo lo llevan la ITV y el seguro.** Pintando de rojo cualquier aviso
+ * de mantenimiento, el cambio de aceite sale igual de alarmado y el rojo deja
+ * de leerse — es el fallo que ya se pagó en el correo de las 9:00.
+ */
+.papel-caducado {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.8125rem;
+  color: var(--error-color);
+  background: var(--error-bg);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  margin: 0 0 0.75rem;
+
+  /* La fecha no se parte en dos líneas: es un dato, no prosa. */
+  .due-date {
+    white-space: nowrap;
+    font-weight: 600;
+  }
+}
+
 .title-row {
   display: flex;
   align-items: center;

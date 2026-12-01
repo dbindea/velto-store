@@ -631,7 +631,7 @@
       "titleRequired": "Scrie despre ce mentenanță este vorba"
     },
     "fields": {
-      "blockingNoDate": "Fără dată, acest memento nu mai apare în Evenimente și mașina poate fi închiriată din nou.",
+      "blockingNoDate": "Fără dată, acest memento nu mai apare în Evenimente.",
       "cost": "Cost",
       "description": "Descriere",
       "invoice": "Factură / document",
@@ -1029,9 +1029,10 @@
       "perDay": "€/zi",
       "searchFailed": "Disponibilitatea nu a putut fi căutată.",
       "maintenanceOverdue": "ITP sau revizie expirată",
-      "itvExpired": "ITP-ul expiră înainte de data returnării. Nu se poate închiria până nu se trece ITP-ul.",
-      "insuranceExpired": "Asigurarea expiră înainte de data returnării. Nu se poate închiria până nu se reînnoiește.",
-      "noTariff": "Acest vehicul nu are tarif pentru această durată. Verifică intervalele de preț din fișa lui."
+      "itvExpired": "ITP-ul expiră înainte de data returnării: mașina ar pleca fără el.",
+      "insuranceExpired": "Asigurarea expiră înainte de data returnării: mașina ar pleca fără ea.",
+      "noTariff": "Acest vehicul nu are tarif pentru această durată. Verifică intervalele de preț din fișa lui.",
+      "vehicleBlocked": "Zile blocate în fișa mașinii"
     },
     "bookingConfirmation": {
       "copyLink": "Copiază linkul",
@@ -1347,7 +1348,8 @@
       "past": "Trecut",
       "loading": "Se încarcă disponibilitatea…",
       "prevMonth": "Luna anterioară",
-      "nextMonth": "Luna următoare"
+      "nextMonth": "Luna următoare",
+      "blocked": "Blocată"
     },
     "forVehicle": {
       "lockedTitle": "Rezervare pentru această mașină",
@@ -1637,8 +1639,6 @@
       "manualPriceAllowed": "Permite preț manual",
       "maxDays": "Până la",
       "minDays": "De la",
-      "minimumRentalDays": "Minim zile închiriere",
-      "minimumRentalDaysHint": "Nu respinge o rezervare mai scurtă: se afișează doar pe site. Pentru ca o închiriere mai scurtă să nu poată fi vândută, începe tabelul de intervale din acea zi.",
       "notAllowed": "Nu",
       "priceFrom": "De la",
       "pricePerDay": "€/zi",
@@ -1727,6 +1727,35 @@
         "C": "Intră în Madrid și poate parca în zona SER.",
         "ECO": "Intră în Madrid și parchează gratuit în zona SER (limitat în timp).",
         "ZERO": "Intră în Madrid fără restricții și parchează gratuit în zona SER."
+      }
+    },
+    "blocks": {
+      "title": "Zile blocate",
+      "hint": "Marchează în calendar zilele în care mașina nu este disponibilă pentru închiriere. Nu creează nicio rezervare și nu schimbă starea mașinii.",
+      "reason": "Motiv",
+      "notes": "Notă",
+      "notesPlaceholder": "Opțional: service, revizie la 100.000 km…",
+      "add": "Blochează aceste zile",
+      "empty": "Această mașină nu are zile blocate.",
+      "remove": "Elimină",
+      "removeTitle": "Elimină zilele blocate",
+      "removeConfirm": "Faci din nou disponibile aceste zile?",
+      "saved": "Zile blocate",
+      "saveFailed": "Zilele nu au putut fi blocate",
+      "removeFailed": "Zilele blocate nu au putut fi eliminate",
+      "loadFailed": "Zilele blocate nu au putut fi încărcate",
+      "reasons": {
+        "maintenance": "Service sau revizie",
+        "repair": "Reparație",
+        "ownUse": "Uz propriu",
+        "rentedByOwner": "Închiriată în afara Velto",
+        "other": "Altul"
+      },
+      "errors": {
+        "datesRequired": "Marchează cel puțin o zi în calendar.",
+        "endBeforeStart": "Ultima zi nu poate fi înainte de prima.",
+        "overlapsReservation": "Acele zile au o rezervare. Anuleaz-o înainte de a le bloca.",
+        "tooLong": "Nu poți bloca mai mult de un an deodată."
       }
     }
   },
@@ -2114,7 +2143,7 @@
       "contractNotSigned": "Contractul nu este semnat: mașina nu poate fi predată",
       "maintenanceOverdue": "Depășit: e bine de făcut cât mai curând",
       "invoiceDeadline": "Se apropie termenul de emitere",
-      "maintenanceBlocking": "Expirat: împiedică închirierea mașinii"
+      "maintenanceBlocking": "Expirat: mașina nu poate circula așa"
     },
     "categories": {
       "payment": "De plătit",

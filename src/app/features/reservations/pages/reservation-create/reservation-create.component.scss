@@ -1019,7 +1019,11 @@ textarea.form-control {
   }
 }
 /* El coche se puede elegir igual, así que el aviso no lo tacha: lo marca.
-   Ámbar y no rojo — rojo es «no se puede», y aquí sí se puede. */
+   ⚠️ Aquí ponía «ámbar y no rojo — rojo es "no se puede", y aquí sí se puede»,
+   y dejó de valer el 1 de diciembre de 2026: desde que la ITV y el seguro
+   caducados AVISAN en vez de bloquear, hay dos clases de aviso en el mismo
+   sitio y el rojo ya no significa «no se puede», significa «este coche no puede
+   circular tal como está». Ver `&.grave` abajo. */
 .vehicle-warning {
   display: flex;
   align-items: center;
@@ -1033,6 +1037,30 @@ textarea.form-control {
   color: var(--warning-color);
   font-size: 0.78rem;
   font-weight: 600;
+  flex-wrap: wrap;
+
+  /**
+   * ⚠️ **Rojo solo cuando lo que falta es un papel de CIRCULACIÓN.**
+   * Hasta el 1 de diciembre de 2026 la ITV y el seguro caducados no llegaban
+   * aquí: apartaban el coche de la lista. Desde que avisan en vez de bloquear
+   * —decisión de Dorel: *«avisar sí, con rojo»*— hacen falta los dos colores en
+   * el mismo sitio, porque el coche se puede elegir en los dos casos.
+   *
+   * ⚠️ **Y el rojo NO se aplica a `.vehicle-warning` entero.** Un coche en
+   * taller y un cambio de aceite vencido entran por aquí también, y pintarlos
+   * igual es exactamente el fallo que ya se pagó en el correo de las 9:00: una
+   * alarma que cubre todo deja de leerse, y arrastra consigo a la que sí
+   * importa. Lo decide `avisoDeCoche()`, que es puro y tiene tests.
+   */
+  &.grave {
+    background: var(--error-bg);
+    color: var(--error-color);
+  }
+
+  /* La fecha es un dato: no se parte en dos líneas. */
+  .due-date {
+    white-space: nowrap;
+  }
 }
 
 /*

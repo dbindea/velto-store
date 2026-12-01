@@ -44,6 +44,18 @@ import {
   VehicleMaintenance
 } from '@shared/models/vehicle-maintenance.model';
 import { PermissionsService } from '@core/auth/permissions.service';
+import { VehicleBlockService } from '@features/vehicles/services/vehicle-block.service';
+import {
+  VEHICLE_BLOCK_REASONS,
+  VEHICLE_BLOCK_REASON_LABELS,
+  VehicleBlock,
+  VehicleBlockReason
+} from '@shared/models/vehicle-block.model';
+import { blockDayRange, blockProblem, blockedDays } from '@shared/utils/vehicle-block.util';
+import {
+  AvailabilityCalendarComponent
+} from '@shared/components/availability-calendar/availability-calendar.component';
+import { DateRange, EMPTY_RANGE, occupiedDays } from '@shared/utils/availability-calendar.util';
 
 @Component({
   selector: 'app-vehicle-detail',
@@ -53,7 +65,8 @@ import { PermissionsService } from '@core/auth/permissions.service';
     FormsModule,
     TranslatePipe,
     ImageGalleryComponent,
-    VehicleMaintenanceFormComponent
+    VehicleMaintenanceFormComponent,
+    AvailabilityCalendarComponent
   ],
   templateUrl: './vehicle-detail.component.html',
   styleUrl: './vehicle-detail.component.scss'
@@ -103,12 +116,131 @@ export class VehicleDetailComponent implements OnInit {
     }));
   });
 
+  // ---------------------------------------------------------------------
+  // Días apartados (`vehicleBlocks`)
+  // ---------------------------------------------------------------------
+
+  private vehicleBlockService = inject(VehicleBlockService);
+
+  readonly bloqueos = signal<VehicleBlock[]>([]);
+  readonly cargandoBloqueos = signal(false);
+  readonly guardandoBloqueo = signal(false);
+
+  /** Lo que el operador lleva elegido en el calendario. */
+  rangoBloqueo: DateRange = EMPTY_RANGE;
+  motivoBloqueo: VehicleBlockReason = 'maintenance';
+  notaBloqueo = '';
+
+  readonly motivosBloqueo = VEHICLE_BLOCK_REASONS;
+
+  /** Los días apartados, para pintarlos en el calendario. */
+  readonly diasApartados = computed(() => blockedDays(this.bloqueos()));
+
+  motivoBloqueoLabel(reason: VehicleBlockReason): string {
+    return VEHICLE_BLOCK_REASON_LABELS[reason];
+  }
+
+  /**
+   * El rango que se va a apartar.
+   *
+   * ⚠️ **`hasta ?? desde`, y por eso el calendario emite en cada pulsación.**
+   * Un alquiler necesita dos extremos —son bloques de 24 horas—, pero apartar
+   * **un solo día** es el caso más normal del taller. Con el `rangePicked` del
+   * asistente, una cita de una mañana no se podría marcar.
+   */
+  get bloqueoDesde(): Date | null {
+    return this.rangoBloqueo.desde;
+  }
+
+  get bloqueoHasta(): Date | null {
+    return this.rangoBloqueo.hasta ?? this.rangoBloqueo.desde;
+  }
+
+  /** Qué impide guardar, como clave i18n. La misma que comprueba el servicio. */
+  problemaBloqueo(): string | null {
+    return blockProblem(
+      this.bloqueoDesde,
+      this.bloqueoHasta,
+      occupiedDays(this.vehicleReservations)
+    );
+  }
+
+  onBlockRangeChanged(rango: DateRange): void {
+    this.rangoBloqueo = rango;
+  }
+
+  loadBloqueos(vehicleId: string): void {
+    this.cargandoBloqueos.set(true);
+    this.vehicleBlockService
+      .listByVehicle(vehicleId)
+      .then((b) => this.bloqueos.set(b))
+      .catch(() => this.notifications.error('vehicles.blocks.loadFailed'))
+      .finally(() => this.cargandoBloqueos.set(false));
+  }
+
+  async apartarDias(): Promise<void> {
+    const id = this.vehicle?.id;
+    const desde = this.bloqueoDesde;
+    const hasta = this.bloqueoHasta;
+    if (!id || !desde || !hasta) return;
+
+    const problema = this.problemaBloqueo();
+    if (problema) {
+      this.notifications.error(problema);
+      return;
+    }
+
+    this.guardandoBloqueo.set(true);
+    try {
+      await this.vehicleBlockService.create({
+        vehicleId: id,
+        desde,
+        hasta,
+        reason: this.motivoBloqueo,
+        notes: this.notaBloqueo
+      });
+      this.rangoBloqueo = EMPTY_RANGE;
+      this.notaBloqueo = '';
+      this.loadBloqueos(id);
+      this.notifications.success('vehicles.blocks.saved');
+    } catch {
+      this.notifications.error('vehicles.blocks.saveFailed');
+    } finally {
+      this.guardandoBloqueo.set(false);
+    }
+  }
+
+  async quitarBloqueo(bloqueo: VehicleBlock): Promise<void> {
+    const id = this.vehicle?.id;
+    if (!id || !bloqueo.id) return;
+    const ok = await this.confirm.ask({
+      title: 'vehicles.blocks.removeTitle',
+      message: 'vehicles.blocks.removeConfirm'
+    });
+    if (!ok) return;
+    try {
+      await this.vehicleBlockService.remove(bloqueo.id);
+      this.loadBloqueos(id);
+    } catch {
+      this.notifications.error('vehicles.blocks.removeFailed');
+    }
+  }
+
+  /** `10/03/2027` o `10/03/2027 → 12/03/2027`, que es como se lee un bloqueo. */
+  etiquetaBloqueo(bloqueo: VehicleBlock): string {
+    const r = blockDayRange(bloqueo);
+    if (!r) return '—';
+    const f = (d: Date) => d.toLocaleDateString(this.translateService.language());
+    return r.desde.getTime() === r.hasta.getTime() ? f(r.desde) : `${f(r.desde)} → ${f(r.hasta)}`;
+  }
+
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.loadVehicle(id);
       this.loadReservations(id);
       this.loadMaintenance(id);
+      this.loadBloqueos(id);
       const tab = this.route.snapshot.queryParamMap.get('tab');
       if (
         tab === 'info' ||

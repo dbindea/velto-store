@@ -86,20 +86,57 @@ export {
 // emite aunque el servicio esté caído, y el envío reintenta hasta conseguirlo.
 // `sweepVerifactuRecords` es la que hace que esto cumpla — un envío que solo
 // ocurre al pulsar un botón depende de que alguien se acuerde.
-export {
-  sendVerifactuRecords,
-  sweepVerifactuRecords,
-  getVerifactuStatus,
-  // La autenticación se prueba desde la function, no entrando en la sede con el
-  // navegador: allí el certificado lo presenta el navegador y aquí lo presenta
-  // Node. Sirve además para ver cuándo caduca el certificado de la FNMT, que es
-  // lo que va a pasar seguro y hoy solo se notaría con una factura sin remitir.
-  checkVerifactuConnection,
-  // Un rechazo para la cadena a propósito, porque casi siempre hay algo que
-  // arreglar. Esto es lo que permite reanudarla una vez arreglado — sin ello,
-  // «bloqueado» sería un callejón sin salida.
-  retryVerifactuRecord
-} from './invoices/sendVerifactuRecords';
+import * as aeat from './invoices/sendVerifactuRecords';
+
+/**
+ * ⚠️ **Las cinco de la AEAT NO se despliegan a producción, y esto lo impide.**
+ *
+ * Decisión de Dorel del 1 de diciembre de 2026: *«verifactu queda aparcado
+ * hasta el año que viene. no me lo recuerdes más y protege para que no se suban
+ * las funciones por error»*. El cañón cargado era el propio
+ * `npm run deploy:prod:functions`, que hasta ese día era `--only functions` a
+ * secas contra producción: bastaba ese script para crearlas.
+ *
+ * ⚠️ **`GCLOUD_PROJECT` es lo ÚNICO con identidad que llega al
+ * DESCUBRIMIENTO.** Medido en `firebase-tools`: `prepare()` llama a
+ * `loadCodebases()` —que es quien descubre— ANTES de `loadUserEnvs()`, así que
+ * los `functions/.env.<projectId>` todavía no están cargados aquí y
+ * `VELTO_VERIFACTU_ENABLED` **no vale** como guardián. Lo que sí se inyecta es
+ * `{ FIREBASE_CONFIG, GCLOUD_PROJECT }`, con el projectId ya resuelto — nunca
+ * el alias, así que la comparación va contra `rentalcar-veltomobility` y no
+ * contra `prod`.
+ *
+ * ⚠️ **Y el modo de fallo es «no protege», nunca «borra las de desarrollo».**
+ * Si `GCLOUD_PROJECT` faltara, el `===` es falso, las cinco se exportan y
+ * desarrollo queda intacto. La dirección contraria —exportarlas solo cuando una
+ * variable está puesta— las haría desaparecer del manifiesto de desarrollo en
+ * silencio, y el siguiente `--only functions` las **borraría**.
+ *
+ * ⚠️ **`undefined` no es un apaño**: el cargador de `firebase-functions` solo
+ * recoge lo que sea una función con `__endpoint`, así que se salta sin ruido.
+ * Lo comprueba `aeat-fuera-de-produccion.spec.ts` con sus tres casos, incluido
+ * el control de que en producción siguen estando las **otras** — una condición
+ * que se llevara de más no daría ningún error.
+ */
+const PROYECTO_PRODUCCION = 'rentalcar-veltomobility';
+const SIN_AEAT = process.env.GCLOUD_PROJECT === PROYECTO_PRODUCCION;
+
+export const sendVerifactuRecords = SIN_AEAT ? undefined : aeat.sendVerifactuRecords;
+export const sweepVerifactuRecords = SIN_AEAT ? undefined : aeat.sweepVerifactuRecords;
+export const getVerifactuStatus = SIN_AEAT ? undefined : aeat.getVerifactuStatus;
+// La autenticación se prueba desde la function, no entrando en la sede con el
+// navegador: allí el certificado lo presenta el navegador y aquí lo presenta
+// Node. Sirve además para ver cuándo caduca el certificado de la FNMT, que es
+// lo que va a pasar seguro y hoy solo se notaría con una factura sin remitir.
+//
+// ⚠️ Y es la que más urgía apartar: NO mira `VELTO_VERIFACTU_ENABLED`, y el
+// `.env` de producción lleva `VELTO_VERIFACTU_ENV=live`. Desplegada por error,
+// pondría en Ajustes un botón que habla con la AEAT **real**.
+export const checkVerifactuConnection = SIN_AEAT ? undefined : aeat.checkVerifactuConnection;
+// Un rechazo para la cadena a propósito, porque casi siempre hay algo que
+// arreglar. Esto es lo que permite reanudarla una vez arreglado — sin ello,
+// «bloqueado» sería un callejón sin salida.
+export const retryVerifactuRecord = SIN_AEAT ? undefined : aeat.retryVerifactuRecord;
 
 // El resumen de la mañana con lo que hay que preparar para MAÑANA. Existe
 // porque el panel solo avisa si alguien entra, y el día que no se entra es

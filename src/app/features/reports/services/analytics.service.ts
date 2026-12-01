@@ -1,5 +1,12 @@
 import { Injectable, inject } from '@angular/core';
-import { Firestore, collection, getDocs, query, where } from '@angular/fire/firestore';
+import {
+  Firestore,
+  collection,
+  getCountFromServer,
+  getDocs,
+  query,
+  where
+} from '@angular/fire/firestore';
 import { PermissionsService } from '@core/auth/permissions.service';
 import { Payment } from '@shared/models/payment.model';
 import { Reservation } from '@shared/models/reservation.model';
@@ -54,7 +61,14 @@ export class AnalyticsService {
     const [pagos, reservas, vehiculos, gastos, mantenimiento, comisiones] = await Promise.all([
       getDocs(collection(this.firestore, 'payments')),
       getDocs(collection(this.firestore, 'reservations')),
-      getDocs(collection(this.firestore, 'vehicles')),
+      /**
+       * ⚠️ **Solo el RECUENTO: nada lee esos documentos.** De los coches,
+       * esta pantalla usa `.size` y nada más, así que traerlos enteros era
+       * pagar una lectura por coche para contar hasta cinco. Una agregación
+       * se factura a UNA lectura por cada mil documentos, y escala con la
+       * flota gratis.
+       */
+      getCountFromServer(collection(this.firestore, 'vehicles')),
       getDocs(collection(this.firestore, 'expenses')),
       getDocs(collection(this.firestore, 'vehicleMaintenance')),
       /**
@@ -73,7 +87,7 @@ export class AnalyticsService {
     return {
       payments: mapear<Payment>(pagos),
       reservations: mapear<Reservation>(reservas),
-      vehicleCount: vehiculos.size,
+      vehicleCount: vehiculos.data().count,
       expenses: mapear<Expense>(gastos),
       maintenance: mapear<VehicleMaintenance>(mantenimiento),
       commissions: mapear<CollaboratorSale>(comisiones)

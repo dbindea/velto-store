@@ -1031,3 +1031,103 @@
     margin-bottom: 1rem;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Días apartados (`vehicleBlocks`)                                    */
+/* ------------------------------------------------------------------ */
+
+.bloques-section {
+  margin-bottom: 1.5rem;
+}
+
+/*
+ * ⚠️ Declarada aquí y exceptuada en `styles.scss`: un contenedor horizontal
+ * con dos campos deja a la columna derecha 16 px más abajo si no se le anula
+ * el `margin-top` del `.form-group`. Es lo que `npm run rows:audit` comprueba.
+ */
+.bloque-campos {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+
+  @media (min-width: 640px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+}
+
+.bloque-form {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-main);
+}
+
+.bloque-rango {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  color: var(--text-primary);
+
+  i {
+    color: var(--accent-strong);
+  }
+}
+
+.bloques-lista {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bloque-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.bloque-datos {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  /* El texto manda el ancho, no al revés: sin esto una nota larga estira la
+     fila y el aspa se sale de la tarjeta. */
+  min-width: 0;
+}
+
+.bloque-fechas {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/*
+ * ⚠️ El COLOR va aquí y la FORMA es global. La chapa de `styles.scss` trae el
+ * relleno, el radio y el tamaño; lo que depende del módulo es el color, y una
+ * chapa sin color se ve — lo que no se ve es una sin forma.
+ */
+.bloque-motivo {
+  background: var(--warning-bg);
+  color: var(--warning-color);
+}
+
+.bloque-nota {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.bloque-quitar {
+  flex-shrink: 0;
+  color: var(--error-color);
+}

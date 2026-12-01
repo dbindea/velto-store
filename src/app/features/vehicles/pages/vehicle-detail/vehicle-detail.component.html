@@ -373,12 +373,11 @@
               >
               <span class="condition-value">{{ vehicle.extraKmPrice || 0.25 }} €/km</span>
             </div>
-            <div class="condition-item">
-              <span class="condition-label"
-                >{{ 'vehicles.pricing.minimumRentalDays' | translate }}:</span
-              >
-              <span class="condition-value">{{ vehicle.minimumRentalDays || 1 }}</span>
-            </div>
+<!--
+              ⚠️ La fila «Mínimo días alquiler» se retiró el 1 de diciembre de
+              2026 con el campo del formulario: no decidía nada y en el Ford
+              Custom de producción decía «3 días» mientras la web vendía 2.
+            -->
             <div class="condition-item">
               <span class="condition-label"
                 >{{ 'vehicles.pricing.manualPriceAllowed' | translate }}:</span
@@ -394,6 +393,110 @@
       }
 
       @if (activeTab === 'reservations') {
+        <!--
+          Días apartados: ni una reserva, ni el estado del coche.
+
+          ⚠️ Va ARRIBA y no al final de la pestaña a propósito: el momento en
+          que hace falta apartar días es justo cuando se está mirando qué tiene
+          el coche por delante, y un coche sin reservas —que es cuando la lista
+          de abajo está vacía— es exactamente el que se va a llevar al taller.
+        -->
+        <div class="res-section bloques-section">
+          <h3 class="section-title">
+            <i class="pi pi-ban"></i>
+            {{ 'vehicles.blocks.title' | translate }}
+          </h3>
+          <p class="section-hint">{{ 'vehicles.blocks.hint' | translate }}</p>
+
+          <app-availability-calendar
+            [reservations]="vehicleReservations"
+            [blockedDays]="diasApartados()"
+            [loading]="loadingReservations || cargandoBloqueos()"
+            (rangeChanged)="onBlockRangeChanged($event)"
+          />
+
+          @if (bloqueoDesde) {
+            <div class="bloque-form">
+              <div class="bloque-rango">
+                <i class="pi pi-calendar"></i>
+                <strong>{{ bloqueoDesde | date: 'dd/MM/yyyy' }}</strong>
+                @if (bloqueoHasta && bloqueoHasta !== bloqueoDesde) {
+                  <span>→</span>
+                  <strong>{{ bloqueoHasta | date: 'dd/MM/yyyy' }}</strong>
+                }
+              </div>
+
+              <div class="bloque-campos">
+                <div class="form-group">
+                  <label class="required" for="motivo-bloqueo">
+                    <span>{{ 'vehicles.blocks.reason' | translate }}</span>
+                  </label>
+                  <select id="motivo-bloqueo" class="form-control" [(ngModel)]="motivoBloqueo">
+                    @for (m of motivosBloqueo; track m) {
+                      <option [value]="m">{{ motivoBloqueoLabel(m) | translate }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="nota-bloqueo">{{ 'vehicles.blocks.notes' | translate }}</label>
+                  <input
+                    id="nota-bloqueo"
+                    type="text"
+                    class="form-control"
+                    [(ngModel)]="notaBloqueo"
+                    [placeholder]="'vehicles.blocks.notesPlaceholder' | translate"
+                  />
+                </div>
+              </div>
+
+              @if (problemaBloqueo()) {
+                <p class="error-msg">{{ problemaBloqueo()! | translate }}</p>
+              }
+
+              <button
+                class="btn btn-primary"
+                type="button"
+                [disabled]="guardandoBloqueo()"
+                (click)="apartarDias()"
+              >
+                @if (guardandoBloqueo()) {
+                  <i class="pi pi-spin pi-spinner"></i>
+                } @else {
+                  <i class="pi pi-ban"></i>
+                }
+                {{ 'vehicles.blocks.add' | translate }}
+              </button>
+            </div>
+          }
+
+          @if (bloqueos().length) {
+            <ul class="bloques-lista">
+              @for (b of bloqueos(); track b.id) {
+                <li class="bloque-item">
+                  <div class="bloque-datos">
+                    <span class="bloque-fechas">{{ etiquetaBloqueo(b) }}</span>
+                    <span class="badge bloque-motivo">{{ motivoBloqueoLabel(b.reason) | translate }}</span>
+                    @if (b.notes) {
+                      <span class="bloque-nota">{{ b.notes }}</span>
+                    }
+                  </div>
+                  <button
+                    class="btn-icon bloque-quitar"
+                    type="button"
+                    [attr.aria-label]="'vehicles.blocks.remove' | translate"
+                    [title]="'vehicles.blocks.remove' | translate"
+                    (click)="quitarBloqueo(b)"
+                  >
+                    <i class="pi pi-times"></i>
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else if (!cargandoBloqueos()) {
+            <p class="empty-state">{{ 'vehicles.blocks.empty' | translate }}</p>
+          }
+        </div>
+
         @if (loadingReservations) {
           <div class="loading-state">
             <i class="pi pi-spin pi-spinner"></i>

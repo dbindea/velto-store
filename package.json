@@ -18,7 +18,7 @@
     "deploy:dev:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage --project dev",
     "deploy:prod:hosting": "npm run build:prod && firebase deploy --only hosting:backoffice --project prod",
     "deploy:prod:web": "npm --prefix web run build:prod && firebase deploy --only hosting:web --project prod",
-    "deploy:prod:functions": "npm --prefix functions run build && firebase deploy --only functions --project prod",
+    "deploy:prod:functions": "npm --prefix functions run build && node scripts/desplegar-functions-produccion.js",
     "deploy:prod:rules": "firebase deploy --only firestore:rules,firestore:indexes,storage --project prod",
     "css:audit": "node scripts/css-audit.js",
     "rows:audit": "node scripts/rows-audit.js",

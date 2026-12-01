@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blockingMaintenance,
+  avisoDeCoche,
+  papelCaducado,
   fleetAvailability,
   maintenanceDueSoon,
   maintenanceOverdue,
@@ -34,7 +35,7 @@ describe('fleetAvailability', () => {
   /**
    * ⚠️ En taller se ofrece **y se avisa**: el estado dice dónde está el coche
    * hoy, no si podrá salir el mes que viene. Lo que sí impide alquilarlo es un
-   * papel caducado, y eso lo contesta `blockingMaintenance()`.
+   * papel caducado, y eso lo contesta `papelCaducado()`.
    */
   it('en mantenimiento se ofrece con aviso, no se esconde', () => {
     const r = fleetAvailability('maintenance');
@@ -70,15 +71,15 @@ function itv(dia: string, status: MaintenanceDue['status'] = 'scheduled'): Maint
   return { type: 'itv', status, dueDate: new Date(dia) };
 }
 
-describe('blockingMaintenance', () => {
-  it('con la ITV hasta el 10, un alquiler del 1 al 5 se deja', () => {
-    const r = blockingMaintenance([itv('2026-10-10')], new Date('2026-10-05T12:00:00'));
+describe('papelCaducado', () => {
+  it('con la ITV hasta el 10, un alquiler del 1 al 5 no tiene nada que avisar', () => {
+    const r = papelCaducado([itv('2026-10-10')], new Date('2026-10-05T12:00:00'));
     expect(r).toBeUndefined();
   });
 
   /** El caso literal del encargo. */
-  it('con la ITV hasta el 10, un alquiler del 8 al 12 se BLOQUEA', () => {
-    const r = blockingMaintenance([itv('2026-10-10')], new Date('2026-10-12T12:00:00'));
+  it('con la ITV hasta el 10, un alquiler del 8 al 12 SE DETECTA', () => {
+    const r = papelCaducado([itv('2026-10-10')], new Date('2026-10-12T12:00:00'));
     expect(r?.type).toBe('itv');
     expect(r?.message).toBe('reservations.availability.itvExpired');
   });
@@ -88,18 +89,18 @@ describe('blockingMaintenance', () => {
    * guarda a medianoche y la devolución tiene hora— este caso saldría bloqueado
    * por diez horas.
    */
-  it('devolver el mismo día del vencimiento no bloquea', () => {
-    const r = blockingMaintenance([itv('2026-10-10')], new Date('2026-10-10T10:00:00'));
+  it('devolver el mismo día del vencimiento no avisa', () => {
+    const r = papelCaducado([itv('2026-10-10')], new Date('2026-10-10T10:00:00'));
     expect(r).toBeUndefined();
   });
 
-  it('una ITV ya caducada bloquea cualquier alquiler futuro', () => {
-    const r = blockingMaintenance([itv('2026-09-01', 'overdue')], new Date('2027-01-01T12:00:00'));
+  it('una ITV ya caducada avisa en cualquier alquiler futuro', () => {
+    const r = papelCaducado([itv('2026-09-01', 'overdue')], new Date('2027-01-01T12:00:00'));
     expect(r?.type).toBe('itv');
   });
 
-  it('el seguro bloquea igual, y lo dice con su propio mensaje', () => {
-    const r = blockingMaintenance(
+  it('el seguro avisa igual, y lo dice con su propio mensaje', () => {
+    const r = papelCaducado(
       [{ type: 'insurance', status: 'pending', dueDate: new Date('2026-10-01') }],
       new Date('2026-10-20T12:00:00')
     );
@@ -110,27 +111,27 @@ describe('blockingMaintenance', () => {
    * ⚠️ La distinción que sostiene todo esto: sin ITV el coche no puede estar en
    * la calle; con el aceite pasado, sí. Ese sigue avisando y no bloquea.
    */
-  it('un cambio de aceite vencido NO bloquea', () => {
-    const r = blockingMaintenance(
+  it('un cambio de aceite vencido NO es un papel de circulación', () => {
+    const r = papelCaducado(
       [{ type: 'oil_change', status: 'overdue', dueDate: new Date('2026-01-01') }],
       new Date('2026-10-20T12:00:00')
     );
     expect(r).toBeUndefined();
   });
 
-  it('una ITV ya pasada no bloquea nada', () => {
-    const r = blockingMaintenance([itv('2026-09-01', 'completed')], new Date('2026-10-20T12:00:00'));
+  it('una ITV ya pasada no avisa de nada', () => {
+    const r = papelCaducado([itv('2026-09-01', 'completed')], new Date('2026-10-20T12:00:00'));
     expect(r).toBeUndefined();
   });
 
   it('una anulada tampoco', () => {
-    const r = blockingMaintenance([itv('2026-09-01', 'cancelled')], new Date('2026-10-20T12:00:00'));
+    const r = papelCaducado([itv('2026-09-01', 'cancelled')], new Date('2026-10-20T12:00:00'));
     expect(r).toBeUndefined();
   });
 
   /** Sin fecha no hay vencimiento: es una tarea apuntada, no un papel caducado. */
   it('un registro sin fecha no bloquea', () => {
-    const r = blockingMaintenance(
+    const r = papelCaducado(
       [{ type: 'itv', status: 'pending', dueDate: null }],
       new Date('2026-10-20T12:00:00')
     );
@@ -139,7 +140,7 @@ describe('blockingMaintenance', () => {
 
   /** Manda el que caduca antes: es el que hay que resolver primero. */
   it('con dos papeles caducados gana el más antiguo', () => {
-    const r = blockingMaintenance(
+    const r = papelCaducado(
       [
         itv('2026-10-05'),
         { type: 'insurance', status: 'pending', dueDate: new Date('2026-09-20') }
@@ -293,14 +294,69 @@ describe('el día del vencimiento', () => {
   });
 
   it('caduca el mismo día que para la regla de bloqueo', () => {
-    // `blockingMaintenance` ya contaba días: las dos tienen que coincidir, o el
+    // `papelCaducado` ya contaba días: las dos tienen que coincidir, o el
     // aviso y el bloqueo se contradicen durante 24 horas.
     const dueDate = new Date('2026-09-28T00:00:00');
-    const bloquea = blockingMaintenance(
+    const bloquea = papelCaducado(
       [{ type: 'itv', status: 'scheduled', dueDate }],
       new Date('2026-09-28T23:00:00')
     );
     expect(bloquea).toBeUndefined();
     expect(maintenanceOverdue({ status: 'scheduled', dueDate }, HOY)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Qué aviso le toca a un coche, y cuál va en ROJO
+//
+// ⚠️ Esto vive en un util y no dentro de `searchAvailability()` porque en esta
+// aplicación no hay specs de servicio: una decisión escrita dentro de aquel
+// bucle no la comprueba nadie. Desde que la ITV avisa en vez de bloquear, es
+// además la única pieza que decide si el coche sale marcado en rojo.
+// ---------------------------------------------------------------------------
+
+describe('avisoDeCoche', () => {
+  const papel = papelCaducado([itv('2026-10-10')], new Date('2026-10-20T12:00:00'));
+
+  it('el papel caducado manda sobre todo lo demás, y va en ROJO', () => {
+    const a = avisoDeCoche(papel, true, 'reservations.availability.inMaintenance');
+    expect(a.message).toBe('reservations.availability.itvExpired');
+    expect(a.grave).toBe(true);
+    expect(a.dueDate).toEqual(new Date('2026-10-10'));
+  });
+
+  /**
+   * ⚠️ El control del rojo. Pintando de rojo cualquier aviso, el cambio de
+   * aceite sale igual de alarmado que un coche sin ITV — y una alarma que cubre
+   * todo deja de leerse, arrastrando consigo a la que sí importa. Es el fallo
+   * que ya se pagó en el correo de las 9:00.
+   */
+  it('un mantenimiento vencido cualquiera avisa, pero NO en rojo', () => {
+    const a = avisoDeCoche(undefined, true, undefined);
+    expect(a.message).toBe('reservations.availability.maintenanceOverdue');
+    expect(a.grave).toBe(false);
+  });
+
+  it('el coche en taller avisa por su estado, y tampoco en rojo', () => {
+    const a = avisoDeCoche(undefined, false, 'reservations.availability.inMaintenance');
+    expect(a.message).toBe('reservations.availability.inMaintenance');
+    expect(a.grave).toBe(false);
+  });
+
+  it('sin nada que decir, no se dice nada', () => {
+    const a = avisoDeCoche(undefined, false, undefined);
+    expect(a.message).toBeUndefined();
+    expect(a.grave).toBe(false);
+  });
+
+  /**
+   * ⚠️ El orden importa: el genérico mide instantes contra HOY y no sabe
+   * nombrar el papel ni dar su fecha. Dejándole ganar se pierde justo la
+   * información con la que se decide.
+   */
+  it('con los dos, gana el papel porque trae el nombre y la fecha', () => {
+    const a = avisoDeCoche(papel, true, undefined);
+    expect(a.message).toBe('reservations.availability.itvExpired');
+    expect(a.dueDate).toBeDefined();
   });
 });

@@ -120,7 +120,11 @@ export class VehicleService {
       defaultDepositAmount: vehicle.defaultDepositAmount ?? APP_DEFAULTS.DEFAULT_DEPOSIT_AMOUNT,
       includedKmPerDay: vehicle.includedKmPerDay ?? APP_DEFAULTS.DEFAULT_INCLUDED_KM_PER_DAY,
       extraKmPrice: vehicle.extraKmPrice ?? APP_DEFAULTS.DEFAULT_EXTRA_KM_PRICE,
-      minimumRentalDays: vehicle.minimumRentalDays ?? APP_DEFAULTS.DEFAULT_MINIMUM_RENTAL_DAYS,
+      // ⚠️ Un coche nuevo ya NO nace con `minimumRentalDays` (1 dic 2026): el
+      // campo se retiró del formulario y no lo lee nadie salvo la validación de
+      // tramos, que sin él exige empezar en el día 1 — que es justo lo que se
+      // quiere. Los documentos que ya lo llevan se quedan con su valor, porque
+      // los campos de Firestore son solo aditivos.
       manualPriceAllowed: vehicle.manualPriceAllowed ?? true,
       createdAt: { seconds: Date.now() / 1000 },
     });

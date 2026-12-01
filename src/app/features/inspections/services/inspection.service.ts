@@ -46,8 +46,8 @@ import {
 import { inspectionPhotoName } from '@shared/utils/storage-name.util';
 import { statusAfterReturn } from '@shared/utils/vehicle-availability.util';
 import type { VehicleStatus } from '@shared/models/vehicle.model';
-import { VehicleMaintenanceService } from '@features/vehicles/services/vehicle-maintenance.service';
-import { toDate } from '@shared/utils/reservation-date.util';
+// ⚠️ `VehicleMaintenanceService` y `toDate` se usaban aquí para el último
+// portón por ITV y seguro, que se retiró el 1 de diciembre de 2026 (ver abajo).
 
 @Injectable({ providedIn: 'root' })
 export class InspectionService {
@@ -57,7 +57,6 @@ export class InspectionService {
   private paymentService = inject(PaymentService);
   private collaboratorService = inject(CollaboratorService);
   private contractService = inject(ContractService);
-  private maintenanceService = inject(VehicleMaintenanceService);
   private functions = inject(Functions);
   private translate = inject(TranslateService);
 
@@ -235,27 +234,22 @@ export class InspectionService {
       throw new Error(decision.reason);
     }
 
-    /**
-     * Los papeles del coche, otra vez y en el último momento.
+    /*
+     * ⚠️ **Aquí había un último portón por los papeles del coche, y se quitó el
+     * 1 de diciembre de 2026.** Hasta ese día, una ITV o un seguro caducados
+     * hacían fallar la entrega con un `throw`, por delante de `canWithException`
+     * y sin posibilidad de saltarse el paso. Lo revocó Dorel: *«no bloqueamos
+     * por algo que a futuro se resuelve en una hora… avisar sí, con rojo»*.
      *
-     * ⚠️ **Sin esto el bloqueo tiene un agujero que se abre solo:** la
-     * disponibilidad se comprueba al **crear** la reserva, así que una reserva
-     * hecha en agosto para octubre no sabe nada de una ITV cuya fecha se
-     * escribió en septiembre. Aquí es donde el coche sale de verdad a la calle.
-     *
-     * ⚠️ **Y no pasa por `canWithException`, a propósito.** Saltarse un paso del
-     * workflow es un atajo operativo —el cliente ya pagó y el justificante está
-     * en el móvil—, pero entregar un coche sin ITV o sin seguro no es un atajo:
-     * es circular ilegalmente y sin cobertura. Misma razón por la que
-     * `canCreateReservationForClient()` tampoco admite excepción.
+     * ⚠️ **Lo que se pierde hay que decirlo, porque no es poco:** éste era el
+     * único punto que se enteraba de una ITV escrita DESPUÉS de crear la
+     * reserva —una reserva de agosto para octubre con la fecha puesta en
+     * septiembre—. A partir de aquí, lo único que separa un coche sin papeles
+     * de uno con ellos son el aviso en rojo del buscador y el de la ficha, y el
+     * correo de las 9:00. Para apartar el día en que el coche va a pasar la ITV
+     * está `vehicleBlocks`, que es una decisión por fechas y la toma una
+     * persona.
      */
-    const bloqueo = await this.maintenanceService.blockingFor(
-      reservation.vehicleId,
-      toDate(reservation.returnDateTime)
-    );
-    if (bloqueo) {
-      throw new Error(bloqueo.message);
-    }
 
     const baseData: Partial<Inspection> = {
       reservationId,

@@ -29,8 +29,9 @@ import {
 import { buildDeposit } from '@shared/utils/deposit.util';
 import { deliveryFeeBreakdown } from '@shared/utils/pricing.util';
 import {
-  blockingMaintenance,
+  avisoDeCoche,
   fleetAvailability,
+  papelCaducado,
   type MaintenanceDue
 } from '@shared/utils/vehicle-availability.util';
 import type {
@@ -38,7 +39,12 @@ import type {
   MaintenanceType,
   VehicleMaintenance
 } from '@shared/models/vehicle-maintenance.model';
-import { VehicleMaintenanceService } from '@features/vehicles/services/vehicle-maintenance.service';
+// ⚠️ `VehicleMaintenanceService` ya no se inyecta aquí: su `papelCaducadoDe()`
+// servía para BLOQUEAR por ITV o seguro, y desde el 1 de diciembre de 2026 eso
+// solo avisa. El buscador usa la regla pura con los mantenimientos que ya trae.
+import { VehicleBlockService } from '@features/vehicles/services/vehicle-block.service';
+import type { VehicleBlock } from '@shared/models/vehicle-block.model';
+import { blockForRange } from '@shared/utils/vehicle-block.util';
 import { ownerShareSnapshotOf } from '@shared/utils/owner-share.util';
 import { CollaboratorService } from '@features/collaborators/services/collaborator.service';
 import { SettingsService } from '@features/settings/services/settings.service';
@@ -326,24 +332,24 @@ export interface VehicleAvailabilityResult {
   conflictReservationId?: string;
   conflictMessage?: string;
   /**
-   * Cuándo caduca el papel que bloquea, para enseñarlo al lado del motivo.
+   * Cuándo caduca el papel de circulación, para enseñarlo al lado del aviso.
    *
    * Viaja como fecha y no dentro de la frase: el mensaje es una clave i18n y la
    * fecha la formatea la plantilla en el idioma que toque.
    */
   blockingDueDate?: Date;
   /**
-   * Un aviso sobre el coche que **no impide alquilarlo**: hoy, un mantenimiento
-   * vencido de los que no impiden circular —un cambio de aceite, unos
-   * neumáticos— o un coche marcado en taller.
+   * Un aviso sobre el coche que **no impide alquilarlo**: un mantenimiento
+   * vencido, un coche marcado en taller o —desde el 1 de diciembre de 2026— la
+   * ITV o el seguro caducados.
    *
-   * ⚠️ **Avisar y bloquear se reparten por lo que impide CIRCULAR**, y esa raya
-   * se movió el 21 de septiembre de 2026. Hasta entonces la ITV vencida solo
-   * avisaba, con el argumento de que quien está en el mostrador tiene que poder
-   * decidir; Dorel lo revocó — *«que yo no pueda alquilar el coche pasada esta
-   * fecha hasta no hacer la itv»*— y la ITV y el seguro pasaron a
-   * `blockingMaintenance()`. El argumento de entonces sigue vivo aquí, para lo
-   * que no saca al coche de la calle.
+   * ⚠️ **Esa raya se ha movido DOS veces y conviene saberlo antes de moverla
+   * otra.** Nació avisando; el 21 de septiembre de 2026 la ITV y el seguro
+   * pasaron a bloquear a petición de Dorel (*«que yo no pueda alquilar el coche
+   * pasada esta fecha hasta no hacer la itv»*); y el 1 de diciembre de 2026
+   * volvieron a avisar, también a petición suya: *«no bloqueamos por algo que a
+   * futuro se resuelve en una hora»*. Hoy no bloquea nada de esto: lo que
+   * aparta un coche de unas fechas son las reservas y los días apartados a mano.
    *
    * Lo que no cambia es que el operador **no puede no saberlo**: hasta el 11 de
    * septiembre de 2026 el asistente ofrecía el coche sin decir nada, mientras el
@@ -351,6 +357,14 @@ export interface VehicleAvailabilityResult {
    * el hecho se deciden juntos.
    */
   warningMessage?: string;
+  /**
+   * Si el aviso va en **rojo**.
+   *
+   * ⚠️ Solo lo enciende un papel de circulación caducado. Lo decide
+   * `avisoDeCoche()`, con su porqué: un rojo que cubre también el cambio de
+   * aceite deja de leerse.
+   */
+  warningIsSevere?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -359,7 +373,7 @@ export class ReservationService {
   private permissions = inject(PermissionsService);
   private reservationsRef: CollectionReference;
   private vehicleService = inject(VehicleService);
-  private maintenanceService = inject(VehicleMaintenanceService);
+  private vehicleBlockService = inject(VehicleBlockService);
   private paymentService = inject(PaymentService);
   // Solo para leer el contrato vigente al editar. `contract.service.ts` no
   // importa este servicio, así que no hay ciclo.
@@ -549,20 +563,28 @@ export class ReservationService {
     }
 
     /**
-     * Y los papeles del coche.
+     * Y los días que alguien haya apartado a mano.
      *
      * ⚠️ **Va DESPUÉS del cruce de fechas y antes de devolver disponible**,
      * porque esta función es la última que pregunta antes de escribir: la
      * llaman la creación, la edición de fechas y el commit con las filas de
      * cobro. Si solo lo mirase el buscador, una reserva creada por cualquier
-     * otro camino —editar las fechas de una existente, por ejemplo— podría
-     * acabar entregando un coche sin ITV, que es justo lo que se quiere impedir.
-     * Es la misma lección de `fleetAvailability()`: las dos autoridades tienen
-     * que contestar lo mismo.
+     * otro camino —editar las fechas de una existente, por ejemplo— se
+     * colocaría encima de unos días apartados sin que nada avisara. Es la misma
+     * lección de `fleetAvailability()`: las dos autoridades tienen que
+     * contestar lo mismo.
+     *
+     * ⚠️ **Aquí ya NO se miran la ITV ni el seguro.** Hasta el 1 de diciembre
+     * de 2026 un papel caducado devolvía `available: false` y tumbaba los tres
+     * caminos de escritura. Lo revocó Dorel: *«no bloqueamos por algo que a
+     * futuro se resuelve en una hora. que la gente reserve y luego ya yo pasaré
+     * la itv o pagaré el seguro renovado… avisar sí, con rojo»*. El aviso sigue
+     * saliendo en el buscador y en la ficha; lo que ya no hace es impedir.
      */
-    const bloqueo = await this.maintenanceService.blockingFor(vehicleId, returnDateTime);
-    if (bloqueo) {
-      return { available: false, conflictMessage: bloqueo.message };
+    const bloqueos = await this.vehicleBlockService.listByVehicle(vehicleId);
+    const apartado = blockForRange(bloqueos, pickupDateTime, returnDateTime);
+    if (apartado) {
+      return { available: false, conflictMessage: 'reservations.availability.vehicleBlocked' };
     }
 
     return { available: true };
@@ -631,6 +653,25 @@ export class ReservationService {
       // Un aviso que no se puede calcular no puede impedir buscar un coche.
     }
 
+    /**
+     * Los días apartados a mano, de toda la flota y en UNA consulta.
+     *
+     * ⚠️ **Precargados por flota, no uno por coche dentro del bucle**, con el
+     * mismo patrón que los mantenimientos de arriba: una consulta por vehículo
+     * multiplicaría las lecturas por el tamaño de la flota en la pantalla que
+     * más se abre.
+     *
+     * ⚠️ **Y si la consulta falla, se busca igual.** No poder leer los bloqueos
+     * no puede dejar al operador sin poder alquilar nada; quien tiene la última
+     * palabra antes de escribir es `checkVehicleAvailability()`, que los vuelve
+     * a mirar.
+     */
+    let bloqueosPorVehiculo = new Map<string, VehicleBlock[]>();
+    try {
+      bloqueosPorVehiculo = await this.vehicleBlockService.mapByVehicle();
+    } catch {
+      // Mismo criterio que arriba.
+    }
 
     const results: VehicleAvailabilityResult[] = [];
 
@@ -660,23 +701,47 @@ export class ReservationService {
       /**
        * Los papeles del coche, contra las fechas que se piden.
        *
-       * ⚠️ **Esto sí bloquea**, a diferencia del estado: sin ITV o sin seguro en
-       * vigor el coche no puede circular, así que alquilarlo no es una decisión
-       * del mostrador. Ver `blockingMaintenance()`.
+       * ⚠️ **Esto YA NO bloquea, y es la segunda reversión de esta raya.**
+       * Desde el 21 de septiembre de 2026 una ITV o un seguro caducados
+       * impedían alquilar; lo revocó Dorel el 1 de diciembre: *«no bloqueamos
+       * por algo que a futuro se resuelve en una hora. que la gente reserve y
+       * luego ya yo pasaré la itv o pagaré el seguro renovado… avisar sí, con
+       * rojo»*. El coche se ofrece y el aviso va abajo, en `warningMessage`,
+       * con su fecha de caducidad al lado.
+       *
+       * ⚠️ **Lo que NO se toca es la aritmética.** `papelCaducado()` es lo único
+       * del repositorio que compara el vencimiento contra la fecha de
+       * **DEVOLUCIÓN** y por días, y eso es lo que hace que el aviso sea cierto
+       * —«la ITV caduca antes de que el coche vuelva»— en vez de un «vencido»
+       * medido contra hoy, que es lo que dice el aviso genérico.
        */
-      const bloqueo = blockingMaintenance(
+      const papel = papelCaducado(
         pendientesPorVehiculo.get(vehicle.id!) ?? [],
         returnDateTime
       );
-      if (bloqueo) {
+
+      /**
+       * Los días apartados a mano: esto SÍ aparta el coche.
+       *
+       * ⚠️ **Y es la diferencia con el papel caducado.** Un bloqueo es una
+       * decisión que alguien tomó sobre esos días concretos —el coche está en
+       * el taller, o lo tiene alquilado su propietario—, así que el coche no
+       * está. Una ITV caducada es un trámite que se resuelve antes de la
+       * entrega, así que el coche sí está y lo que hace falta es avisar.
+       */
+      const apartado = blockForRange(
+        bloqueosPorVehiculo.get(vehicle.id!) ?? [],
+        pickupDateTime,
+        returnDateTime
+      );
+      if (apartado) {
         results.push({
           vehicleId: vehicle.id!,
           vehicle,
           available: false,
           totalDays,
           pricing: null,
-          conflictMessage: bloqueo.message,
-          blockingDueDate: bloqueo.dueDate
+          conflictMessage: 'reservations.availability.vehicleBlocked'
         });
         continue;
       }
@@ -762,24 +827,26 @@ export class ReservationService {
         finalPrice: basePriceResult.basePrice
       };
 
+      /**
+       * Se ofrece igual, pero con el aviso delante.
+       *
+       * ⚠️ **Un coche en taller se ofrece y se avisa**, no se esconde — y desde
+       * el 1 de diciembre de 2026, uno con la ITV caducada también. Quien está
+       * en el mostrador con el cliente delante tiene que poder decidir, y lo
+       * que no puede es **no saberlo**. Cuál de los tres avisos gana y cuál va
+       * en rojo lo decide `avisoDeCoche()`, que es puro y tiene tests.
+       */
+      const aviso = avisoDeCoche(papel, vencidosPorVehiculo.has(vehicle.id!), porEstado.warning);
+
       results.push({
         vehicleId: vehicle.id!,
         vehicle,
         available: true,
         totalDays,
         pricing,
-        /**
-         * Se ofrece igual, pero con el aviso delante. Ver `warningMessage`.
-         *
-         * ⚠️ **Un coche en taller se ofrece y se avisa**, no se esconde. Es la
-         * misma regla que la ITV vencida: quien está en el mostrador con el
-         * cliente delante tiene que poder decidir, y lo que no puede es **no
-         * saberlo**. El mantenimiento vencido manda sobre el estado porque es
-         * el aviso más concreto de los dos.
-         */
-        warningMessage: vencidosPorVehiculo.has(vehicle.id!)
-          ? 'reservations.availability.maintenanceOverdue'
-          : porEstado.warning
+        warningMessage: aviso.message,
+        warningIsSevere: aviso.grave,
+        blockingDueDate: aviso.dueDate
       });
     }
 

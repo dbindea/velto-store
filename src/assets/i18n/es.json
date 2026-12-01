@@ -631,7 +631,7 @@
       "titleRequired": "Escribe qué mantenimiento es"
     },
     "fields": {
-      "blockingNoDate": "Sin fecha, este recordatorio deja de salir en Eventos y el coche vuelve a poder alquilarse.",
+      "blockingNoDate": "Sin fecha, este recordatorio deja de salir en Eventos.",
       "cost": "Coste",
       "description": "Descripción",
       "invoice": "Factura / documento",
@@ -1029,9 +1029,10 @@
       "perDay": "€/día",
       "searchFailed": "No se ha podido buscar la disponibilidad.",
       "maintenanceOverdue": "ITV o mantenimiento vencido",
-      "itvExpired": "La ITV caduca antes de la devolución. No se puede alquilar hasta pasarla.",
-      "insuranceExpired": "El seguro caduca antes de la devolución. No se puede alquilar hasta renovarlo.",
-      "noTariff": "Este vehículo no tiene tarifa para esa duración. Revisa los tramos de precio en su ficha."
+      "itvExpired": "La ITV caduca antes de la devolución: el coche saldría sin ella.",
+      "insuranceExpired": "El seguro caduca antes de la devolución: el coche saldría sin él.",
+      "noTariff": "Este vehículo no tiene tarifa para esa duración. Revisa los tramos de precio en su ficha.",
+      "vehicleBlocked": "Días apartados en la ficha del coche"
     },
     "bookingConfirmation": {
       "copyLink": "Copiar enlace",
@@ -1347,7 +1348,8 @@
       "past": "Pasado",
       "loading": "Cargando la disponibilidad…",
       "prevMonth": "Mes anterior",
-      "nextMonth": "Mes siguiente"
+      "nextMonth": "Mes siguiente",
+      "blocked": "Apartado"
     },
     "forVehicle": {
       "lockedTitle": "Reserva para este coche",
@@ -1637,8 +1639,6 @@
       "manualPriceAllowed": "Permitir precio manual",
       "maxDays": "Hasta",
       "minDays": "Desde",
-      "minimumRentalDays": "Mínimo días alquiler",
-      "minimumRentalDaysHint": "No rechaza una reserva más corta: solo se enseña en la web. Para que no se pueda vender un alquiler más corto, empieza la tabla de tramos en ese día.",
       "notAllowed": "No",
       "priceFrom": "Desde",
       "pricePerDay": "€/día",
@@ -1727,6 +1727,35 @@
         "C": "Entra en Madrid y puede aparcar en zona SER.",
         "ECO": "Entra en Madrid y aparca gratis en zona SER (con límite de tiempo).",
         "ZERO": "Entra en Madrid sin restricciones y aparca gratis en zona SER."
+      }
+    },
+    "blocks": {
+      "title": "Días apartados",
+      "hint": "Marca en el calendario los días en que este coche no está para alquilar. No crea ninguna reserva ni cambia el estado del coche.",
+      "reason": "Motivo",
+      "notes": "Nota",
+      "notesPlaceholder": "Opcional: taller de Juan, revisión de los 100.000…",
+      "add": "Apartar estos días",
+      "empty": "Este coche no tiene ningún día apartado.",
+      "remove": "Quitar",
+      "removeTitle": "Quitar los días apartados",
+      "removeConfirm": "¿Devolver estos días a disponible?",
+      "saved": "Días apartados",
+      "saveFailed": "No se pudieron apartar los días",
+      "removeFailed": "No se pudieron quitar los días apartados",
+      "loadFailed": "No se pudieron cargar los días apartados",
+      "reasons": {
+        "maintenance": "Taller o revisión",
+        "repair": "Reparación",
+        "ownUse": "Uso propio",
+        "rentedByOwner": "Alquilado fuera de Velto",
+        "other": "Otro"
+      },
+      "errors": {
+        "datesRequired": "Marca al menos un día en el calendario.",
+        "endBeforeStart": "El último día no puede ser anterior al primero.",
+        "overlapsReservation": "Esos días tienen una reserva. Cancélala antes de apartarlos.",
+        "tooLong": "No se puede apartar más de un año de una vez."
       }
     }
   },
@@ -2114,7 +2143,7 @@
       "contractNotSigned": "El contrato no está firmado: no se puede entregar el coche",
       "maintenanceOverdue": "Vencido: conviene hacerlo cuanto antes",
       "invoiceDeadline": "Se acaba el plazo para emitirla",
-      "maintenanceBlocking": "Vencido: impide alquilar el coche"
+      "maintenanceBlocking": "Vencido: el coche no puede circular así"
     },
     "categories": {
       "payment": "Pagar",

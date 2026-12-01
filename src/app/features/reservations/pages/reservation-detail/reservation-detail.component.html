@@ -445,6 +445,19 @@
                   {{ 'inspections.report.copyLink' | translate }}
                 </button>
               } @else {
+                <!--
+                  ⚠️ El papel caducado AVISA y no impide, desde el 1 de
+                  diciembre de 2026. Va en rojo porque es lo único que saca
+                  al coche de la ley; el motivo genérico del workflow sigue
+                  en ámbar, que es otra cosa.
+                -->
+                @if (vehicleBlock) {
+                  <p class="papel-caducado">
+                    <i class="pi pi-exclamation-triangle"></i>
+                    {{ vehicleBlock.message | translate }}
+                    <span class="due-date">{{ vehicleBlock.dueDate | date: 'dd/MM/yyyy' }}</span>
+                  </p>
+                }
                 <p class="inspection-draft">{{ 'inspections.messages.pickupDraft' | translate }}</p>
                 <button
                   class="btn-primary"
@@ -458,15 +471,20 @@
                 </button>
                 @if (startPickupBlockReason()) {
                   <small class="action-blocked">{{ startPickupBlockReason() | translate }}</small>
-                  @if (!vehicleBlock) {
-                    <button class="btn-skip-step" type="button" (click)="openSkipDialog('startPickup')">
-                      <i class="pi pi-directions-alt"></i>
-                      {{ 'workflow.skipStep' | translate }}
-                    </button>
-                  }
+                  <button class="btn-skip-step" type="button" (click)="openSkipDialog('startPickup')">
+                    <i class="pi pi-directions-alt"></i>
+                    {{ 'workflow.skipStep' | translate }}
+                  </button>
                 }
               }
             } @else {
+              @if (vehicleBlock) {
+                <p class="papel-caducado">
+                  <i class="pi pi-exclamation-triangle"></i>
+                  {{ vehicleBlock.message | translate }}
+                  <span class="due-date">{{ vehicleBlock.dueDate | date: 'dd/MM/yyyy' }}</span>
+                </p>
+              }
               <p class="inspection-empty">{{ 'inspections.messages.noPickup' | translate }}</p>
               <button
                 class="btn-primary"
@@ -486,18 +504,16 @@
                   Solo aparece si el workflow dice que no; si deja pasar, el
                   botón de arriba ya sirve.
 
-                  ⚠️ **Con la ITV o el seguro caducados NO se ofrece.** El
-                  servicio se niega igual aunque se documente el motivo, así que
-                  el botón no haría nada — y un botón que no hace nada es un
-                  fallo. Lo que hay que hacer aquí es pasar la ITV, no explicar
-                  por qué se salta.
+                  ⚠️ **Y desde el 1 de diciembre de 2026 se ofrece SIEMPRE.**
+                  Hasta ese día se escondía con la ITV o el seguro caducados,
+                  porque el servicio se negaba igual y un botón que no hace nada
+                  es un fallo. Ya no se niega: el papel caducado avisa en rojo
+                  ahí arriba y la entrega sigue su curso.
                 -->
-                @if (!vehicleBlock) {
-                  <button class="btn-skip-step" type="button" (click)="openSkipDialog('startPickup')">
-                    <i class="pi pi-directions-alt"></i>
-                    {{ 'workflow.skipStep' | translate }}
-                  </button>
-                }
+                <button class="btn-skip-step" type="button" (click)="openSkipDialog('startPickup')">
+                  <i class="pi pi-directions-alt"></i>
+                  {{ 'workflow.skipStep' | translate }}
+                </button>
               }
             }
           </div>

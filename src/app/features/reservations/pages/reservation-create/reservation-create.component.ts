@@ -584,7 +584,7 @@ export class ReservationCreateComponent implements OnInit {
      * vaciar una fecha es ahora un gesto de un toque.
      *
      * De propina, con la devolución en `NaN` el bloqueo por papeles se
-     * **invierte**: en `blockingMaintenance()` la comparación
+     * **invierte**: en `papelCaducado()` la comparación
      * `startOfDay(dueDate) >= devolucion` también es falsa, así que toda ITV o
      * seguro con fecha abierta pasaría a bloquear el coche.
      */

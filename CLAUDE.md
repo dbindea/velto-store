@@ -488,7 +488,6 @@ src/app/
 │   ├── firebase/storage.service.ts
 │   ├── guards/                       # auth.guard.ts, public.guard.ts
 │   ├── i18n/translate.service.ts
-│   ├── reports/reports.service.ts
 │   ├── search/global-search.service.ts
 │   └── theme/theme.service.ts
 ├── features/                         # cada uno con pages/ + services/ + components/
@@ -819,24 +818,35 @@ alquiler de 31 sale a cero. Y las reglas se editan a mano en la ficha del coche.
 Por eso `validatePricingRules()` exige **empezar en el día 1, encadenar sin
 huecos y terminar en un tramo abierto** (`maxDays: null`). No es una preferencia
 de forma: es lo único que impide que `findPricingRuleByDays()` conteste `null`.
-⚠️ Y `minimumRentalDays` **no vale como excusa para no empezar en 1**: se guarda
-en el vehículo y **no lo comprueba nadie** al crear una reserva, así que un
-alquiler de un día entra igual. **Decisión de Dorel del 30 de noviembre de 2026:
-se queda informativo, sin bloqueo** — lo que había que arreglar no era el
-comportamiento sino que el campo **no mintiera**, y hoy lo dice su ayuda.
+⚠️ **`minimumRentalDays` SE RETIRÓ el 1 de diciembre de 2026.** Decisión de
+Dorel: *«desactivamos avisos del mínimo. si alguien quiere un día, pues lo
+concedemos sin problema. si quieres desactiva del backoffice esta opción de
+mínimos de días para ser coherente»*. Ya no está en el formulario del coche, ni
+en su ficha, ni en la tabla de datos de la web; el campo **se conserva en los
+documentos** —los de Firestore son solo aditivos— y el formulario se lo sigue
+pasando a `validatePricingRules()` mientras quede algún coche cuya tabla empiece
+después del día 1, o su ficha no se podría guardar ni para cambiar una foto.
 
-⚠️ **Pero hay un caso en que el mínimo SÍ se exige, por accidente**, y conviene
-conocerlo porque produjo la única frase falsa de la web: si la tabla de tramos
-**empieza en el mínimo** —el Toyota Corolla de desarrollo tiene mínimo 3 y su
-primer tramo arranca en el día 3—, un alquiler más corto no encuentra tarifa y
-las cuatro capas lo paran. O sea que el mínimo se acaba exigiendo **por el
-precio y no por el campo**. Y la ficha pública, que solo tenía una rama para «no
-vino el coche», le decía al cliente que **«esas fechas acaban de ocuparse»**:
-falso, contradicho por la tabla de datos de la misma página, y mandándole a
-probar otros rangos cortos que iban a fallar igual. Hoy distingue las dos causas
-—comprobado en vivo con un rango de un día: «Este coche se alquila a partir de 3
-días»— y la ayuda del formulario explica las dos mitades, porque decir solo «es
-informativo» mentiría a quien ya lo tenga configurado así.
+⚠️ **No decidía casi nada, y lo poco que decidía era al revés de lo que parece:**
+era el **permiso** para que la tabla de tramos empezara después del día 1, o sea
+para que existiera un coche inalquilable por un día. Nadie lo comprobaba al
+crear una reserva.
+
+⚠️ **Y por eso quitarlo NO basta: lo que impide alquilar un día es la TABLA.**
+Si los tramos empiezan en el 2 o en el 3, un alquiler más corto no encuentra
+tarifa y las cuatro capas lo paran — el mínimo se acaba exigiendo por el precio
+y no por el campo. Medido en producción el 1 de diciembre de 2026 con la API
+pública: **el Ford Custom no sale a 1 día y sí a 2**, por 200,95 €. Para
+concederle un día hay que bajar a 1 el `minDays` de su primer tramo, y eso **no
+mueve ningún precio**: la base de la curva es el `pricePerDay` de ese tramo y no
+cambia.
+
+⚠️ **Mientras tanto, la ficha del Ford anunciaba «Alquiler mínimo · 3 días» y la
+web vendía 2.** Esa fila se retiró por eso: era una afirmación pública que la
+propia web incumplía. Lo que **se queda** es el mensaje «Este coche se alquila a
+partir de N días» cuando el backend no devuelve coche, porque es lo único que
+evita decirle al cliente la frase falsa «esas fechas acaban de ocuparse» de un
+rango que no está ocupado.
 
 ⚠️ **Y esos errores se pintaban en rojo sin impedir NADA** hasta el 24 de
 septiembre de 2026 —tampoco los que ya existían: solapes, precio 0, rango
@@ -3462,9 +3472,10 @@ ausente es `200 text/html`.
 ⚠️ **Las cinco de la AEAT faltan A PROPÓSITO**, con el guion del 1 de enero
 ([docs/verifactu-alta.md](docs/verifactu-alta.md) § 5 bis): `sendVerifactuRecords`,
 `sweepVerifactuRecords`, `getVerifactuStatus`, `retryVerifactuRecord` y
-`checkVerifactuConnection`. ⚠️ **Y esa fecha está en revisión desde el 6 de
-noviembre de 2026** — anunciado octubre de 2028, no publicado; se mira el BOE
-en diciembre. Ver § 0 bis de ese mismo documento antes de contar las semanas.
+`checkVerifactuConnection`. ⚠️ **Y desde el 1 de diciembre de 2026 no faltan por
+descuido: no PUEDEN subirse.** `index.ts` no las exporta cuando
+`GCLOUD_PROJECT` es el de producción, y `deploy:prod:functions` exige nombres.
+VeriFactu está **aparcado hasta 2027 por decisión de Dorel y no se recuerda**.
 
 > Aquí ponía **29 y 22**, y que faltaban además `syncAuthClaims` y
 > `onAuthorizedUserChanged` «pendientes de desplegar». Las dos **ya están en
@@ -4634,15 +4645,23 @@ caminos distintos, que es exactamente para lo que cada una es suya: hoy
 producción **emite** facturas, **no remite** a la AEAT y **sí cobra** la señal
 desde la web.
 
-⚠️ **Ese «hasta el 1 de enero» que ponía aquí tiene ahora una fecha de
-revisión.** Hacienda anunció el 5 de octubre de 2026 que llevaría VeriFactu a
-**octubre de 2028**, para hacerlo coincidir con la factura electrónica
-obligatoria — pero **no está publicado**: lo que está en el BOE sigue siendo el
-RD-ley 15/2025, que deja a las sociedades en el **1 de enero de 2027**, y VELTO
-tributa por Sociedades. Decisión de Dorel del 6 de noviembre: **no se despliega
-nada y en diciembre se vuelve a mirar el BOE.** Lo único que mueve la fecha es
-un real decreto publicado, no un anuncio ni una nota de la AEAT. El detalle, en
+⚠️ **VERIFACTU ESTÁ APARCADO HASTA 2027 Y NO HAY QUE RECORDARLO.** Decisión de
+Dorel del **1 de diciembre de 2026**, con sus palabras: *«verifactu queda
+aparcado hasta el año que viene. no me lo recuerdes más y protege para que no se
+suban las funciones por error»*. O sea que **no se saca el tema, no se propone
+desplegarlo y no se cuentan semanas** hasta que él lo reabra.
+
+Lo que había detrás sigue siendo cierto y por eso se conserva: Hacienda anunció
+el 5 de octubre de 2026 que llevaría VeriFactu a **octubre de 2028**, pero **no
+está publicado** —lo que está en el BOE sigue siendo el RD-ley 15/2025, que deja
+a las sociedades en el 1 de enero de 2027, y VELTO tributa por Sociedades—. Lo
+único que mueve la fecha es un real decreto publicado, no un anuncio ni una nota
+de la AEAT. El detalle, en
 [docs/verifactu-alta.md](docs/verifactu-alta.md) § 0 bis.
+
+⚠️ **Y la protección ya no es acordarse**: las cinco functions de la AEAT no
+existen en el manifiesto de producción, y `deploy:prod:functions` exige nombres.
+Ver «En producción, nunca `--only functions` a secas» más abajo.
 
 ⚠️ **Y aplazarlo no encoge el problema, lo agranda.** La fila de
 `verifactuSubmissions` nace en la **misma transacción** que cada factura, sin
@@ -4856,6 +4875,7 @@ correctos; ojo con dar por hecho que un secret manda cuando quizá no está.
 ```
 authorizedUsers  clients  contracts  contractSigningTokens  expenses
 payments  reservations  settings  vehicles  inspections  vehicleMaintenance
+vehicleBlocks
 collaborators  collaboratorSales  collaboratorInvoices  reminders
 bookingRequests
 invoices  invoiceCounters  billingProfiles  verifactuDeclarations
@@ -6163,10 +6183,40 @@ restaurar ni desplegar. Está anotado como la primera acción pendiente del sobr
 mientras siga así, cualquier plan de recuperación depende de una sola persona.
 
 ⚠️ **En producción, nunca `--only functions` a secas.** Hay **35** desplegadas y
-faltan **las cinco** de la AEAT, que no van allí hasta el 1 de enero y que un
-despliegue completo subiría. Medido el **7 de noviembre de 2026** con
+faltan **las cinco** de la AEAT. Medido el **7 de noviembre de 2026** con
 `functions:list --project prod --json`, comparando los **nombres** y no la cifra
 — que es lo que distingue qué falta de cuántas hay.
+
+⚠️ **Desde el 1 de diciembre de 2026 eso ya no depende de acordarse, y son dos
+capas.** Dorel lo pidió así al aparcar VeriFactu: *«protege para que no se suban
+las funciones por error»*.
+
+1. **Las cinco de la AEAT no existen en el manifiesto de producción.**
+   `index.ts` las exporta como `undefined` cuando `GCLOUD_PROJECT` es
+   `rentalcar-veltomobility`, y el cargador de `firebase-functions` solo recoge
+   funciones con `__endpoint`, así que se las salta sin ruido. ⚠️ **Esa variable
+   es lo ÚNICO con identidad que llega al DESCUBRIMIENTO**: los
+   `functions/.env.<projectId>` se cargan **después** (`prepare.js` llama a
+   `loadCodebases()` antes que a `loadUserEnvs()`), así que
+   `VELTO_VERIFACTU_ENABLED` no vale como guardián. Y la comparación va contra
+   el **projectId**, nunca contra el alias `prod`.
+   ⚠️ **El modo de fallo es «no protege», jamás «borra las de desarrollo»**: sin
+   `GCLOUD_PROJECT`, el `===` es falso y las cinco se exportan. La dirección
+   contraria las haría desaparecer del manifiesto de desarrollo en silencio, y
+   el siguiente despliegue **las borraría**. Lo fija el cuarto caso de
+   `aeat-fuera-de-produccion.spec.ts`.
+   **Medido contra el manifiesto real**: 40 endpoints con `velto-store` y
+   **35 sin ninguna de la AEAT** con `rentalcar-veltomobility`.
+2. **`npm run deploy:prod:functions` ya no es `--only functions` a secas**, que
+   era el cañón cargado: bastaba ese script para crearlas. Ahora exige nombres
+   (`-- generateContractPdf documentLink`) y si no se los das, se niega y
+   explica por qué. El otro motivo es la cuota de CPU de Cloud Run, que tumba
+   un despliegue completo.
+
+⚠️ **Y el manifiesto deja de ser idéntico entre entornos.** La técnica de «si
+sale igual, no cambia nada de lo que se despliega» que este fichero usa para dar
+un cambio por bueno pasa a ser **por proyecto**: 40 en desarrollo y 35 en
+producción. Quien compare los dos dará por roto un cambio correcto.
 
 > Aquí ponía **31**, y que **28 corrían código viejo** con un guion pendiente.
 > Las dos cosas habían caducado: el guion se cerró entero el 5 de octubre
@@ -6307,46 +6357,120 @@ coche que el servicio habría dejado reservar.
 ⚠️ **En mantenimiento se ofrece y se AVISA**, no se esconde. Quien atiende con
 el cliente delante tiene que poder decidir, y lo que no puede es no saberlo.
 
-⚠️ **La ITV y el seguro SÍ bloquean desde el 21 de septiembre de 2026, y es una
-REVERSIÓN — por eso está escrita.** Hasta ese día una ITV vencida
-solo **avisaba** en el buscador, con el argumento de que quien está en el
-mostrador tiene que poder decidir — una ITV caducada de un día con cita dada no
-es lo mismo que una de hace tres meses. Dorel lo revocó con dos frases: *«esta
-app tiene que ser automática en muchos aspectos si no yo no me acuerdo»* y *«que
-yo no pueda alquilar el coche pasada esta fecha hasta no hacer la itv»*.
+⚠️ **La ITV y el seguro AVISAN y no bloquean, y esa raya se ha movido DOS
+veces.** Las dos las pidió Dorel y las dos están escritas aquí, porque lo que
+se repite es la pregunta:
 
-La raya nueva es **qué impide circular**, y separa dos cosas que antes iban
-juntas:
+| | qué hacía | quién |
+|---|---|---|
+| hasta el **21 sep 2026** | avisaba | — |
+| del 21 sep al **1 dic 2026** | **bloqueaba** | *«que yo no pueda alquilar el coche pasada esta fecha hasta no hacer la itv»* |
+| desde el **1 dic 2026** | avisa, **en rojo** | *«no bloqueamos por algo que a futuro se resuelve en una hora. que la gente reserve y luego ya yo pasaré la itv o pagaré el seguro renovado… no tiene sentido bloquear ni backoffice ni pública. avisar sí, con rojo»* |
 
-- **`itv` y `insurance` bloquean.** Sin ellos el coche no puede estar en la vía
-  pública y un siniestro no tiene cobertura: eso no es una decisión de
-  mostrador. `BLOCKING_MAINTENANCE_TYPES` en `vehicle-availability.util.ts`.
-- **Todo lo demás sigue avisando.** Un cambio de aceite vencido conviene
-  hacerlo, y el coche circula. El argumento de antes sigue vivo aquí.
+⚠️ **Y lo que sustituye al bloqueo es `vehicleBlocks`**, que es el mecanismo que
+él mismo describió: *«cuando caduca la itv, yo pongo un recordatorio y al mismo
+tiempo bloqueo el día para esto»*. Apartar el día en que el coche va al taller
+es una decisión por fechas; un papel caducado es un trámite pendiente. No son lo
+mismo y ahora no se confunden.
 
-⚠️ **Se compara contra la fecha de DEVOLUCIÓN, no contra hoy.** Con la ITV
-caducando el 10 de octubre, del 1 al 5 se alquila y del 8 al 12 no, porque los
-días 11 y 12 el coche estaría en la calle sin ella. Mirando solo el día de hoy,
-el segundo alquiler se aceptaría sin que nada avisara. Y **por días**, no por
-instantes: la fecha se guarda a medianoche y la devolución tiene hora, así que
-devolver el día 10 a las diez de la mañana saldría bloqueado por diez horas.
+⚠️ **Lo que NO cambió ninguna de las dos veces es la aritmética.**
+`papelCaducado()` —antes `blockingMaintenance()`— es lo único del repositorio
+que compara el vencimiento contra la fecha de **DEVOLUCIÓN** y por días. Con la
+ITV caducando el 10 de octubre, un alquiler del 1 al 5 no tiene nada que decir y
+uno del 8 al 12 sí, porque los días 11 y 12 el coche estaría en la calle sin
+ella. Mirando solo el día de hoy —que es lo que hace el aviso genérico
+`maintenanceOverdue`— se pierde justo esa distinción. Y **por días**, no por
+instantes: devolver el día 10 a las diez de la mañana no es circular sin ITV.
 
-⚠️ **Lo preguntan TRES sitios y la consulta vive en uno**
-(`VehicleMaintenanceService.blockingFor()`): el buscador, la comprobación que
-guarda la creación y la entrega del coche. Copiada tres veces, el día que
-cambie se arreglaría en dos y el tercero seguiría dejando salir el coche. La
-**regla** es aparte y pura (`blockingMaintenance()`), con sus tests.
+⚠️ **El ROJO lo decide `avisoDeCoche()`, y solo lo encienden la ITV y el
+seguro.** `PAPELES_DE_CIRCULACION` —antes `BLOCKING_MAINTENANCE_TYPES`— sigue
+existiendo para eso. Pintando en rojo cualquier `warningMessage`, el coche en
+taller y el cambio de aceite salen igual de alarmados que un coche sin ITV, y
+una alarma que cubre todo deja de leerse: es el mismo fallo que ya se pagó en el
+correo de las 9:00 y que `digest-email.spec.ts` vigila con su control.
 
-⚠️ **La entrega lo comprueba otra vez, y no es redundante.** La disponibilidad
-se mira al **crear** la reserva, así que una reserva hecha en agosto para
-octubre no sabe nada de una ITV cuya fecha se escribió en septiembre. El parte
-de entrega es donde el coche sale de verdad a la calle.
+⚠️ **Lo que se PIERDE hay que decirlo, porque no es poco.** La entrega era el
+último portón —`completePickupInspection()` lanzaba, por delante de
+`canWithException`— y el único punto que se enteraba de una ITV escrita
+**después** de crear la reserva: una reserva de agosto para octubre con la fecha
+puesta en septiembre. A partir de aquí, lo único que separa un coche sin papeles
+de uno con ellos son el aviso rojo del buscador, el de la ficha y el correo de
+las 9:00. Por eso el `bloquea` del correo se **retextuó** en vez de borrarse: es
+lo que sigue separando la ITV del aceite.
 
-⚠️ **Y no admite excepción de workflow.** Saltarse un paso es un atajo operativo
-—el cliente firmó en papel—, pero entregar un coche sin ITV es circular
-ilegalmente: la comprobación va **antes** de `canWithException` y la pantalla
-**no ofrece** «Saltar este paso». Misma razón que
-`canCreateReservationForClient()`. Un botón que no puede funcionar no se enseña.
+⚠️ **Y el aviso del correo tuvo que cambiar por el OTRO lado.** Decía «este coche
+no se puede alquilar hasta pasarla», y desde que la aplicación tampoco lo impide
+esa frase volvió a quedarse sin respaldo — la misma trampa que ya tuvo cuando lo
+decía de un cambio de aceite. Hoy dice «el coche saldría sin ella», que es lo que
+de verdad pasa.
+
+### Apartar días de un coche: `vehicleBlocks`
+
+Lo pidió Dorel el 1 de diciembre de 2026: *«si tengo no disponible un coche
+durante 3 días a futuro, por un mantenimiento o algo, no sé cómo marcar aquellos
+días sin paralizar por el estado de mantenimiento todo el alquiler de este
+coche»*. Se marcan en el calendario de la ficha del coche —pestaña **Reservas**—
+y un botón los aparta.
+
+⚠️ **Lo que hay hoy no sabía decirlo, y las tres salidas eran las tres malas.**
+Medido en el código, no supuesto:
+
+| intento | qué hace de verdad |
+|---|---|
+| una **reserva ficticia** | necesita un **cliente** ficticio, que entra en la lista y en cada `clientSnapshot`; después el resumen de las 9:00 anuncia una entrega que nadie va a hacer y el aviso de las 10:00 **redacta un WhatsApp de prórroga** a ese cliente inventado |
+| `status: 'maintenance'` | en el backoffice **no bloquea** —se ofrece con aviso— y en la web **quita el coche del escaparate** (`PUBLIC_UNAVAILABLE_STATUSES`): desaparecen su ficha y su posicionamiento, con los tres días y con los trescientos |
+| `status: 'out_of_service'` | bloquea en **todas** las fechas |
+
+⚠️ **Y el estado no sobrevive a un alquiler**: el parte de entrega lo pone
+`rented` y `statusAfterReturn()` lo devuelve a `available`. El estado es un hecho
+de **hoy**; esto es una intención a **futuro**.
+
+Las decisiones que no son adorno:
+
+1. ⚠️ **El fin (`to`) es INCLUSIVO, y está escrito en el modelo** porque en este
+   repositorio convive la convención contraria: `widenToFullDays()` usa el fin
+   exclusivo, y esa diferencia ya costó un día de alquiler **dos veces**. La
+   conversión a la ventana de la web —`{inicio, fin}` con fin exclusivo— se
+   escribe **una sola vez**, en `ventanaDeBloqueo()`.
+2. ⚠️ **`from` y `to` se escriben con `Timestamp.fromDate()`, nunca con
+   `toTimestamp()`.** Aquél devuelve un **mapa** y Firestore ordena por tipo
+   antes que por valor: con él, un `where` de rango devolvería cero documentos
+   sin un solo error. Es lo que dejó el resumen diario dos meses sin entregas.
+3. ⚠️ **Son CUATRO los consumidores** y ahí está todo el riesgo:
+   `checkVehicleAvailability()` —que cubre de una vez crear, prorrogar y el
+   commit—, `searchAvailability()`, `occupiedDays()` del calendario y
+   `ventanasOcupadas()` en `functions/src/public/api.ts`, que cubre los tres
+   caminos de la web. Enseñárselo a tres de los cuatro es exactamente cómo la
+   ITV acabó bloqueando en el backoffice y no en la web.
+4. ⚠️ **La regla vive en un util puro con tests y está DUPLICADA** en
+   `functions/src/public/vehicle-block.ts`, como el IVA y la curva. La web no
+   necesita tercera copia: su calendario pinta el `Set` que le da la API.
+5. ⚠️ **El motivo NO sale a internet.** La API devuelve días; por qué un coche
+   está apartado es asunto de la agencia.
+6. ⚠️ **Un bloqueo no se pone encima de una reserva que bloquea**, y una reserva
+   sobre un bloqueo se rechaza **sin excepción de workflow** — no porque sea
+   ilegal como la ITV, sino al contrario: un bloqueo es una nota suya y lo que
+   corresponde es borrarlo de un clic.
+7. ⚠️ **En el calendario `apartado` es un estado PROPIO**, ámbar y no rojo. Los
+   dos impiden elegir el día, pero uno lo ocupa un cliente y el otro lo apartó
+   la agencia: pintados iguales no hay forma de saber cuál se puede deshacer,
+   que es justo la pregunta delante del calendario.
+8. ⚠️ **`rented_by_owner` NO es un alquiler de Velto.** Lo explicó Dorel: *«un
+   coche de un colaborador se puede alquilar por cuenta del cliente porque el
+   coche es suyo, o me puede decir de tal fecha a tal fecha lo tiene un amigo
+   mío alquilado y yo no pinto nada en esto»*. Ahí no hay contrato nuestro, ni
+   precio, ni filas de cobro, porque no hay ningún euro de Velto. Lo que **no**
+   existe, y es deliberado, es un «lo alquilo yo sin reserva»: eso sí sería
+   dinero fuera de los libros, y para «se lo lleva sin pagar» está la entrega a
+   crédito.
+9. ⚠️ **Borrar lo puede cualquier autorizado**, al revés que el resto de esa
+   sección de `firestore.rules`. Si quien aparta unos días por error no los
+   puede soltar, el coche se queda sin alquilar hasta que aparezca un
+   administrador — que es lo que lleva a inventarse una reserva ficticia.
+10. ⚠️ **El calendario emite `rangeChanged` además de `rangePicked`**, y hace
+    falta: `pickDay()` se niega a cerrar un rango de cero días —un alquiler son
+    bloques de 24 h— pero apartar **un solo día** es el caso más normal del
+    taller. Quien aparta lee `hasta ?? desde`.
 
 ⚠️ **El recordatorio ya existía y no hizo falta construirlo.** El correo de las
 9:00 (`sendDailyDigest`, desplegado en los dos proyectos) lista los vencimientos

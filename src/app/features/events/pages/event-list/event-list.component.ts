@@ -39,7 +39,7 @@ import { can } from '@shared/utils/permissions.util';
 import { toDate } from '@shared/utils/reservation-date.util';
 import { invoiceDeadlineFor } from '@shared/utils/invoice.util';
 import {
-  BLOCKING_MAINTENANCE_TYPES,
+  PAPELES_DE_CIRCULACION,
   maintenanceOverdue
 } from '@shared/utils/vehicle-availability.util';
 import { ClearInputDirective } from '@shared/directives/clear-input.directive';
@@ -262,7 +262,7 @@ export class EventListComponent implements OnInit {
          * ITV—, así que un cambio de aceite pasado ordenaba no alquilar un
          * coche que la aplicación **sí alquila y sí entrega**: desde el 21 de
          * septiembre de 2026 solo bloquean `itv` e `insurance`
-         * (`BLOCKING_MAINTENANCE_TYPES`).
+         * (`PAPELES_DE_CIRCULACION`).
          *
          * Y lo que se pierde con un aviso falso no es solo ese aviso: el
          * operador aprende a no creérselos, y entonces tampoco se cree el de la
@@ -270,7 +270,7 @@ export class EventListComponent implements OnInit {
          * pasa —conviene hacerlo— en vez de una prohibición que nadie aplica.
          */
         alert: vencido
-          ? (BLOCKING_MAINTENANCE_TYPES as readonly string[]).includes(m.type)
+          ? (PAPELES_DE_CIRCULACION as readonly string[]).includes(m.type)
             ? 'events.alerts.maintenanceBlocking'
             : 'events.alerts.maintenanceOverdue'
           : undefined,

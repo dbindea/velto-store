@@ -442,9 +442,10 @@ const { resumen = '', cocheId = '' } = Astro.props;
       v.color ? ['Color', v.color] : null,
       v.includedKmPerDay ? ['Km incluidos por día', String(v.includedKmPerDay)] : null,
       v.depositAmount !== undefined ? ['Fianza', euros(v.depositAmount)] : null,
-      v.minimumRentalDays && v.minimumRentalDays > 1
-        ? ['Alquiler mínimo', `${v.minimumRentalDays} días`]
-        : null,
+      // ⚠️ La fila «Alquiler mínimo» se retiró el 1 de diciembre de 2026: en el
+      // Ford Custom decía «3 días» mientras esta misma web vendía 2 por 200,95 €.
+      // Lo que de verdad limita un alquiler corto es que no haya tramo de tarifa
+      // que lo cubra, y eso lo dice el aviso del buscador, no una fila de datos.
     ].filter(Boolean) as Array<[string, string]>;
 
     /*

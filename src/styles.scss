@@ -1943,7 +1943,11 @@ textarea.form-control {
 .line-regime > .form-group + .form-group,
 .line-regime > .form-group + .checkbox-item,
 .line-regime > .checkbox-item + .form-group,
-.line-regime > .checkbox-item + .checkbox-item {
+.line-regime > .checkbox-item + .checkbox-item,
+.bloque-campos > .form-group + .form-group,
+.bloque-campos > .form-group + .checkbox-item,
+.bloque-campos > .checkbox-item + .form-group,
+.bloque-campos > .checkbox-item + .checkbox-item {
   margin-top: 0;
 }
 

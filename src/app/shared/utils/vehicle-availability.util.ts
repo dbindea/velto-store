@@ -3,8 +3,14 @@
  *
  * Dos preguntas distintas y las dos viven aquí porque se contestan en el mismo
  * sitio —el buscador de disponibilidad y el servicio que crea la reserva—:
- * `fleetAvailability()` mira el estado y `blockingMaintenance()` mira la ITV y
- * el seguro contra las fechas que se piden.
+ * `fleetAvailability()` mira el estado y `papelCaducado()` mira la ITV y el
+ * seguro contra las fechas que se piden.
+ *
+ * ⚠️ **Ninguna de las dos BLOQUEA ya por los papeles.** Desde el 1 de diciembre
+ * de 2026 la ITV y el seguro caducados solo avisan —en rojo—, por decisión de
+ * Dorel; lo único que aparta un coche de unas fechas son las reservas que
+ * bloquean y los días apartados a mano (`vehicleBlocks`). El porqué, en
+ * `papelCaducado()`.
  *
  * ⚠️ **La disponibilidad es una pregunta sobre un RANGO DE FECHAS, y el estado
  * es un hecho de hoy.** Confundirlos costó un fallo concreto en producción el 21
@@ -68,20 +74,25 @@ export function fleetAvailability(status: VehicleStatus | undefined): FleetAvail
 // ---------------------------------------------------------------------------
 
 /**
- * Los mantenimientos que **impiden circular**, no los que convendría hacer.
+ * Los papeles **de circulación**: los que, caducados, sacan al coche de la ley.
  *
- * ⚠️ **La distinción es de negocio y hay que mantenerla.** Sin ITV en vigor el
- * coche no puede estar en la vía pública, y sin seguro tampoco: entregarlo es
- * una infracción del arrendador y un siniestro sin cobertura. Un cambio de
- * aceite vencido es otra cosa —conviene hacerlo, y el coche circula—, así que
- * **avisa y no bloquea**, como hasta ahora.
+ * ⚠️ **La distinción es de negocio y hay que mantenerla**, aunque desde el 1 de
+ * diciembre de 2026 ya no bloqueen. Sin ITV en vigor el coche no puede estar en
+ * la vía pública, y sin seguro tampoco: entregarlo es una infracción del
+ * arrendador y un siniestro sin cobertura. Un cambio de aceite vencido es otra
+ * cosa —conviene hacerlo, y el coche circula—.
  *
- * Si algún día hay que bloquear por otro concepto, se añade aquí y se le pone
- * su mensaje en `BLOCKING_MESSAGES`: el compilador obliga a escribir los dos.
+ * Lo que esta lista decide hoy es **qué aviso sale en rojo**. Aplicar el rojo a
+ * todos los mantenimientos es exactamente el fallo que ya se pagó en el correo
+ * de las 9:00: una alarma que cubre todo deja de leerse, y arrastra consigo a
+ * la que sí importa.
+ *
+ * Si algún día hay que avisar en rojo por otro concepto, se añade aquí y se le
+ * pone su mensaje en `MENSAJES_DE_PAPEL`: el compilador obliga a escribir los dos.
  */
-export const BLOCKING_MAINTENANCE_TYPES = ['itv', 'insurance'] as const;
+export const PAPELES_DE_CIRCULACION = ['itv', 'insurance'] as const;
 
-export type BlockingMaintenanceType = (typeof BLOCKING_MAINTENANCE_TYPES)[number];
+export type PapelDeCirculacion = (typeof PAPELES_DE_CIRCULACION)[number];
 
 /**
  * Qué se le dice al operador, **nombrando el papel que falta**.
@@ -91,7 +102,7 @@ export type BlockingMaintenanceType = (typeof BLOCKING_MAINTENANCE_TYPES)[number
  * Dorel pidió es exactamente eso: *«que salga el mensaje claro de itv, o seguro
  * o cualquier cosa que lo detenga»*.
  */
-const BLOCKING_MESSAGES: Record<BlockingMaintenanceType, string> = {
+const MENSAJES_DE_PAPEL: Record<PapelDeCirculacion, string> = {
   itv: 'reservations.availability.itvExpired',
   insurance: 'reservations.availability.insuranceExpired'
 };
@@ -107,8 +118,8 @@ export interface MaintenanceDue {
   dueDate: Date | null;
 }
 
-export interface MaintenanceBlock {
-  type: BlockingMaintenanceType;
+export interface PapelCaducado {
+  type: PapelDeCirculacion;
   /** El día en que caduca, para poder enseñarlo al lado del motivo. */
   dueDate: Date;
   /** Clave i18n que nombra el papel. */
@@ -154,7 +165,7 @@ export interface MaintenanceDeadline {
  * ⚠️ **Un registro ya hecho o anulado no vence.** Se comprueba antes que nada:
  * un `completed` con fecha pasada no es una tarea pendiente.
  *
- * ⚠️ **Y se compara por DÍAS, igual que `blockingMaintenance()`.** Las fechas de
+ * ⚠️ **Y se compara por DÍAS, igual que `papelCaducado()`.** Las fechas de
  * vencimiento se guardan a medianoche: comparando instantes, una ITV que vale
  * hasta el 10 de octubre salía «vencida» ese mismo día a las nueve de la mañana
  * — y la pantalla de Eventos habría prohibido alquilar un coche que el buscador
@@ -203,49 +214,106 @@ export function maintenanceDueSoon(
 }
 
 /**
- * El papel caducado que impide este alquiler, si lo hay.
+ * El papel de circulación que caduca antes de que este coche vuelva, si lo hay.
  *
  * ⚠️ **Se compara contra la fecha de DEVOLUCIÓN, no contra hoy.** Es lo que
- * pidió Dorel y es lo correcto: con la ITV caducando el 10 de octubre, alquilar
- * del 1 al 5 es legal y alquilar del 8 al 12 no, porque los días 11 y 12 el
- * coche estaría circulando sin ella. Mirando solo el día de hoy, el segundo
- * alquiler se aceptaría sin que nada avisara.
+ * hace que el aviso sea CIERTO: con la ITV caducando el 10 de octubre,
+ * alquilar del 1 al 5 es legal y alquilar del 8 al 12 no, porque los días 11 y
+ * 12 el coche estaría circulando sin ella. Mirando solo el día de hoy, el
+ * segundo alquiler no diría nada. Es la diferencia con el aviso genérico de
+ * `searchAvailability()` (`vencidosPorVehiculo`), que mide instantes contra
+ * ahora y no sabe nombrar el papel ni dar su fecha.
  *
  * ⚠️ **Y se compara por DÍAS.** Las fechas de vencimiento se guardan a
  * medianoche y la devolución tiene hora: con una comparación de instantes, un
  * coche con la ITV hasta el 10 devuelto el día 10 a las diez de la mañana
- * saldría bloqueado, y ese día el papel todavía vale.
+ * saldría señalado, y ese día el papel todavía vale.
  *
- * ⚠️ **Esto BLOQUEA, y es un cambio de criterio deliberado** (21 de septiembre
- * de 2026). Hasta hoy la ITV vencida solo avisaba, con el argumento de que quien
- * está en el mostrador tiene que poder decidir. Dorel lo revocó: *«que yo no
- * pueda alquilar el coche pasada esta fecha hasta no hacer la itv»*. El
- * argumento de entonces sigue valiendo para lo que no impide circular —un aceite
- * vencido sigue avisando—, pero no para un coche que no puede salir a la calle.
+ * ⚠️ **Esto AVISA y NO impide, y es la SEGUNDA reversión de esta raya.**
+ * Nació avisando; el 21 de septiembre de 2026 pasó a bloquear a petición de
+ * Dorel (*«que yo no pueda alquilar el coche pasada esta fecha hasta no hacer
+ * la itv»*); y el **1 de diciembre de 2026** volvió a avisar, también a
+ * petición suya: *«no bloqueamos por algo que a futuro se resuelve en una hora.
+ * que la gente reserve y luego ya yo pasaré la itv o pagaré el seguro
+ * renovado… no tiene sentido bloquear ni backoffice ni pública. avisar sí, con
+ * rojo»*. Para apartar días concretos —el día que lleve el coche a pasar la
+ * ITV— está `vehicleBlocks`, que es una decisión por fechas y no un trámite
+ * pendiente.
+ *
+ * ⚠️ **Se conserva el nombre del papel y su fecha**, que es lo que el aviso
+ * necesita para poder decirse en rojo sin mentir. Un «mantenimiento vencido» a
+ * secas no vale: no dice qué hay que hacer ni cuándo.
  */
-export function blockingMaintenance(
+export function papelCaducado(
   registros: MaintenanceDue[],
   returnDateTime: Date
-): MaintenanceBlock | undefined {
+): PapelCaducado | undefined {
   const devolucion = startOfDay(returnDateTime);
-  let peor: MaintenanceBlock | undefined;
+  let peor: PapelCaducado | undefined;
 
   for (const r of registros) {
     if (!r.dueDate || isNaN(r.dueDate.getTime())) continue;
     if (!OPEN_STATUSES.includes(r.status)) continue;
-    if (!(BLOCKING_MAINTENANCE_TYPES as readonly MaintenanceType[]).includes(r.type)) continue;
+    if (!(PAPELES_DE_CIRCULACION as readonly MaintenanceType[]).includes(r.type)) continue;
     // El día del vencimiento todavía vale; el siguiente ya no.
     if (startOfDay(r.dueDate) >= devolucion) continue;
 
-    const tipo = r.type as BlockingMaintenanceType;
+    const tipo = r.type as PapelDeCirculacion;
     // El que caduca antes: es el que hay que resolver primero y el que explica
-    // mejor por qué el coche no sale.
+    // mejor por qué hay que avisar.
     if (!peor || r.dueDate < peor.dueDate) {
-      peor = { type: tipo, dueDate: r.dueDate, message: BLOCKING_MESSAGES[tipo] };
+      peor = { type: tipo, dueDate: r.dueDate, message: MENSAJES_DE_PAPEL[tipo] };
     }
   }
 
   return peor;
+}
+
+/** Lo que el buscador tiene que enseñar de un coche que SÍ se puede elegir. */
+export interface AvisoDeCoche {
+  /** Clave i18n, o `undefined` si no hay nada que decir. */
+  message?: string;
+  /** La fecha de caducidad, solo cuando el aviso es de un papel. */
+  dueDate?: Date;
+  /**
+   * Si el aviso va en **rojo**.
+   *
+   * ⚠️ **Solo lo enciende un papel de circulación caducado**, y eso es todo el
+   * motivo de que este campo exista. Pintando en rojo cualquier
+   * `warningMessage`, el coche en taller y el cambio de aceite vencido salen
+   * igual de alarmados que un coche sin ITV — que es exactamente el fallo que
+   * ya se pagó en el correo de las 9:00 y que `digest-email.spec.ts` vigila:
+   * una alarma que cubre todo deja de leerse, y arrastra consigo a la que sí
+   * importa.
+   */
+  grave: boolean;
+}
+
+/**
+ * Qué aviso le toca a un coche que se puede elegir, y de qué color.
+ *
+ * ⚠️ **El orden NO es arbitrario: manda el papel.** El aviso genérico de
+ * mantenimiento vencido mide instantes contra **hoy** y no sabe nombrar el
+ * documento ni dar su fecha; `papelCaducado()` compara contra la **devolución**
+ * y trae las dos cosas. Dejando ganar al genérico se pierde justo la
+ * información que hace falta para decidir, y reaparece la discrepancia de 24
+ * horas que los tests de este fichero existen para impedir.
+ *
+ * ⚠️ **Vive aquí, y no dentro de `searchAvailability()`, porque allí no hay
+ * red.** No existen specs de servicio en esta aplicación, así que una decisión
+ * escrita dentro del bucle del buscador no la comprueba nadie. Es la misma
+ * razón por la que la aritmética del calendario y la del QR viven aparte.
+ */
+export function avisoDeCoche(
+  papel: PapelCaducado | undefined,
+  mantenimientoVencido: boolean,
+  avisoDelEstado: string | undefined
+): AvisoDeCoche {
+  if (papel) return { message: papel.message, dueDate: papel.dueDate, grave: true };
+  if (mantenimientoVencido) {
+    return { message: 'reservations.availability.maintenanceOverdue', grave: false };
+  }
+  return { message: avisoDelEstado, grave: false };
 }
 
 /**

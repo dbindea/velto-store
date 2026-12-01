@@ -266,9 +266,12 @@
                       C» salía en vertical, una letra debajo de otra.
                     -->
                     @if (result.warningMessage) {
-                      <div class="vehicle-warning">
+                      <div class="vehicle-warning" [class.grave]="result.warningIsSevere">
                         <i class="pi pi-exclamation-triangle"></i>
                         {{ result.warningMessage | translate }}
+                        @if (result.blockingDueDate) {
+                          <span class="due-date">{{ result.blockingDueDate | date: 'dd/MM/yyyy' }}</span>
+                        }
                       </div>
                     }
                   </div>

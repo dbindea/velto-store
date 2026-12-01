@@ -59,9 +59,28 @@ export class AvailabilityCalendarComponent {
   /** La reserva que se está editando: no debe bloquearse a sí misma. */
   readonly excludeReservationId = input<string | undefined>(undefined);
   readonly loading = input(false);
+  /**
+   * Los días apartados a mano (`vehicleBlocks`), como claves `yyyy-MM-dd`.
+   *
+   * ⚠️ **Entran ya calculados**, no como documentos. Quien los lee de Firestore
+   * es quien monta el calendario, y la aritmética vive en
+   * `vehicle-block.util.ts` con sus tests — aquí solo se pintan.
+   */
+  readonly blockedDays = input<Set<string>>(new Set<string>());
 
   /** Se emite **solo con el rango cerrado**: media selección no es una fecha. */
   @Output() rangePicked = new EventEmitter<DateRange>();
+
+  /**
+   * Se emite en **cada** pulsación, con el rango tal como queda.
+   *
+   * ⚠️ **Existe porque apartar días no es alquilar.** Un alquiler necesita dos
+   * extremos —son bloques de 24 horas, y `pickDay()` se niega a cerrar un rango
+   * de cero días—, pero apartar **un solo día** es el caso más normal del
+   * taller. Con `rangePicked` solo, una cita de una mañana no se podría marcar.
+   * Quien aparta días lee `hasta ?? desde`.
+   */
+  @Output() rangeChanged = new EventEmitter<DateRange>();
 
   private readonly hoy = new Date();
   readonly mes = signal(new Date(this.hoy.getFullYear(), this.hoy.getMonth(), 1));
@@ -72,6 +91,20 @@ export class AvailabilityCalendarComponent {
   );
 
   /**
+   * Lo que NO se puede elegir: reservas **y** días apartados.
+   *
+   * ⚠️ **Se unen para `pickDay()` y se mantienen separados para pintar.** Si el
+   * cierre del rango solo mirase las reservas, una selección podría saltar por
+   * encima de unos días apartados y quedarse perfecta en pantalla — que es
+   * exactamente el fallo que `pickDay()` existe para impedir, por la otra vía.
+   */
+  readonly noElegibles = computed(() => {
+    const todos = new Set(this.ocupados());
+    for (const d of this.blockedDays()) todos.add(d);
+    return todos;
+  });
+
+  /**
    * ⚠️ **`computed()` y no un getter.** Son 42 celdas × todas las reservas del
    * coche: en un getter se recalcularía en cada ciclo de detección de cambios,
    * que es exactamente el fallo que tuvo el calendario de la aplicación.
@@ -79,6 +112,7 @@ export class AvailabilityCalendarComponent {
   readonly celdas = computed<Celda[]>(() => {
     const mes = this.mes();
     const ocupados = this.ocupados();
+    const apartados = this.blockedDays();
     const rango = this.rango();
     const primero = new Date(mes.getFullYear(), mes.getMonth(), 1);
     // Lunes primero, como el resto de la aplicación.
@@ -99,7 +133,7 @@ export class AvailabilityCalendarComponent {
         dia: d.getDate(),
         delMes: d.getMonth() === mes.getMonth(),
         hoy: d.getTime() === hoy.getTime(),
-        estado: dayState(d, ocupados, hoy),
+        estado: dayState(d, ocupados, hoy, apartados),
         posicion: rangePosition(d, rango)
       });
     }
@@ -150,13 +184,18 @@ export class AvailabilityCalendarComponent {
 
   pulsar(celda: Celda): void {
     if (celda.estado !== 'libre') return;
-    const siguiente = pickDay(this.rango(), celda.fecha, this.ocupados());
+    // ⚠️ Contra el conjunto UNIDO: si el cierre del rango solo mirase las
+    // reservas, una selección podría saltar por encima de unos días apartados y
+    // quedarse perfecta en pantalla.
+    const siguiente = pickDay(this.rango(), celda.fecha, this.noElegibles());
     this.rango.set(siguiente);
+    this.rangeChanged.emit(siguiente);
     if (siguiente.desde && siguiente.hasta) this.rangePicked.emit(siguiente);
   }
 
   limpiar(): void {
     this.rango.set(EMPTY_RANGE);
+    this.rangeChanged.emit(EMPTY_RANGE);
   }
 
   /** Para el `title` de cada celda: la fecha completa, que el número no basta. */
@@ -167,13 +206,19 @@ export class AvailabilityCalendarComponent {
       day: 'numeric',
       month: 'long'
     });
-    const estado = this.translateService.translate(
-      celda.estado === 'ocupado'
-        ? 'reservations.availabilityCalendar.occupied'
-        : celda.estado === 'pasado'
-          ? 'reservations.availabilityCalendar.past'
-          : 'reservations.availabilityCalendar.free'
-    );
+    /*
+     * ⚠️ Una tabla y no un ternario anidado: con cuatro estados, el anidado
+     * tiene una rama por defecto que se traga cualquier valor nuevo y lo pinta
+     * como «libre» — que es justo lo contrario de lo que significa `apartado`.
+     * El `Record` obliga al compilador a cubrirlos todos.
+     */
+    const claves: Record<DayState, string> = {
+      libre: 'reservations.availabilityCalendar.free',
+      ocupado: 'reservations.availabilityCalendar.occupied',
+      apartado: 'reservations.availabilityCalendar.blocked',
+      pasado: 'reservations.availabilityCalendar.past'
+    };
+    const estado = this.translateService.translate(claves[celda.estado]);
     return `${fecha} — ${estado}`;
   }
 

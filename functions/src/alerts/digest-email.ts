@@ -76,10 +76,17 @@ export function renderDigestEmail(
          * un cambio de aceite vencido salía con la misma frase mientras la
          * aplicación lo dejaba alquilar. Un aviso que el sistema no respalda se
          * deja de creer, y arrastra a los que sí.
+         *
+         * ⚠️ **Y desde el 1 de diciembre de 2026 la aplicación TAMPOCO lo
+         * impide**, así que la frase volvió a quedarse sin respaldo por el otro
+         * lado: decía «no se puede alquilar» de un coche que el asistente
+         * ofrece. Hoy dice lo que de verdad pasa —el coche saldría sin ITV— y
+         * `v.bloquea` sigue separando los papeles de circulación del resto,
+         * que es lo único que mantiene el aviso creíble.
          */
         v.diasRestantes < 0
           ? v.bloquea
-            ? 'VENCIDO · este coche no se puede alquilar hasta pasarla'
+            ? 'VENCIDO · el coche saldría sin ella: pásala antes de entregarlo'
             : 'VENCIDO · conviene hacerlo, el coche sigue alquilándose'
           : undefined
       )

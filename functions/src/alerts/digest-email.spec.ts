@@ -91,7 +91,7 @@ describe('el correo del resumen', () => {
       EMPRESA
     );
     expect(vencido.html).toContain('VENCIDO');
-    expect(vencido.html).toContain('no se puede alquilar');
+    expect(vencido.html).toContain('el coche saldría sin ella');
 
     const porVencer = renderDigestEmail(
       {
@@ -123,7 +123,7 @@ describe('el correo del resumen', () => {
    * los que sí. Y **se comprueba el control**: si el que bloquea dejara de
    * decirlo, el test de arriba cae.
    */
-  it('NO dice «no se puede alquilar» de lo que no bloquea', () => {
+  it('NO dice «saldría sin ella» de lo que no impide circular', () => {
     const { html } = renderDigestEmail(
       {
         ...base,
@@ -140,7 +140,7 @@ describe('el correo del resumen', () => {
       EMPRESA
     );
     expect(html).toContain('VENCIDO');
-    expect(html).not.toContain('no se puede alquilar');
+    expect(html).not.toContain('saldría sin ella');
     expect(html).toContain('el coche sigue alquilándose');
   });
 

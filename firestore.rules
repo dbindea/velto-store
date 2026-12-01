@@ -395,6 +395,21 @@ service cloud.firestore {
       allow delete: if callerIsAdmin();
     }
 
+    // vehicleBlocks collection - only authorized users.
+    // Días apartados de un coche a mano: taller, reparación, uso propio o
+    // alquilado fuera de Velto. No es una reserva ni el estado del vehículo.
+    match /vehicleBlocks/{blockId} {
+      allow read: if isAuthorized(request.auth.token.email);
+      allow create, update: if isAuthorized(request.auth.token.email);
+      // ⚠️ Borrar lo puede CUALQUIER autorizado, al revés que en el resto de
+      // esta sección, y es a propósito: un bloqueo no acredita nada —no es un
+      // contrato ni una factura, es una nota sobre unos días—. Si quien lo pone
+      // por error no lo puede soltar, el coche se queda sin alquilar hasta que
+      // aparezca un administrador, que es exactamente lo que lleva a
+      // inventarse una reserva ficticia otra vez.
+      allow delete: if isAuthorized(request.auth.token.email);
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;

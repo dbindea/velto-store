@@ -15,6 +15,117 @@ Dos numeraciones, para no mezclar cosas distintas:
 
 ---
 
+## Estado a 1 de diciembre de 2026 (tarde) — nueve decisiones suyas, y lo que salió al medirlas
+
+| qué | su decisión | estado |
+|---|---|---|
+| **N-49** · apartar días de un coche | «comenzamos con el plan» + «alquilado fuera de Velto» | ✅ hecho |
+| **M-71** · la ITV en la web | «no bloqueamos ni backoffice ni pública. avisar sí, con rojo» | ✅ hecho — es la **segunda** reversión de esa raya |
+| **VeriFactu** | «aparcado hasta el año que viene, no me lo recuerdes más, y protege» | ✅ protegido en dos capas, medido |
+| **mínimos de días** | «solo informativo… si quieres desactívalo del backoffice» | ✅ retirado — y la data manda, ver abajo |
+| **N-42** · la pestaña del pago | «¿no se podría hacer esto automático?» | ✅ hecho |
+| **M-56** · Informes | «no sé qué debo hacer, ¿qué sugieres?» | 📋 **no tocar todavía**, con su umbral |
+| **M-70** · rastreadores de IA | «que hagan su función, nos interesa salir en los GPT» | ⚠️ le toca a él: Cloudflare los bloquea **de verdad** |
+| **N-38** · cobro libre a una reserva | «se queda así» | ⛔ cerrado |
+| **M-61** · documentos antiguos | «se quedan así, los nuevos con la nueva nomenclatura» | ⛔ cerrado, ya era el comportamiento |
+
+⚠️ **Lo primero: el bloqueo de rastreadores de IA de Cloudflare NO es un
+`robots.txt` que se contradice — devuelve 403.** M-70 concluyó que «manda el
+`Allow`» razonando solo sobre el fichero, y es falso. Medido hoy contra
+`veltomobility.com`: **GPTBot, ClaudeBot, CCBot y PerplexityBot reciben 403**;
+`OAI-SearchBot`, `ChatGPT-User`, `Claude-SearchBot`, Bingbot y Googlebot, 200.
+Para su objetivo —salir en los GPT— la noticia es mixta: **ChatGPT y Claude ya
+pueden leerle y citarle**, y **Perplexity no le ve en absoluto**. Nuestro
+`robots.txt` ya dice `Allow` a todos, así que no hay nada que cambiar en el
+repositorio: es un interruptor del panel de Cloudflare.
+
+⚠️ **Y el primer cobro real en producción está medido, no solo contado.** Hoy a
+las 10:05 de Madrid, un `POST` a `redsysNotificationWebhook` desde
+`195.76.9.187` (`User-Agent: Java/1.8.0_441`, el servidor de Redsys) con
+respuesta **200 en 2,74 s**.
+
+### Lo que salió al medir, y no estaba en ninguna lista
+
+- ⚠️ **La pantalla pública de pago podía DESHACER un cobro.**
+  `getPaymentCheckout` escribe en el documento cada vez que se consulta, y entre
+  ellas `status: 'pending'`. La carrera: se lee el pago, el webhook escribe
+  `paid` un instante después, y la consulta lo devuelve a `pending` **con el
+  dinero ya cobrado**. Hoy solo se escribe si el estado de verdad cambia, así
+  que en el caso normal no hay escritura y la carrera desaparece. Importaba
+  arreglarlo **antes** de que a alguien se le ocurriera reconsultar en bucle
+  para que la pantalla se entere sola.
+- ⚠️ **El anillo de foco no es solo flojo: está ANULADO.** `styles.scss` declara
+  `input:focus-visible { outline: 2px solid … }` y cada formulario declara
+  `.form-control:focus { outline: none }`, que pesa más. Lo único que marca el
+  foco es el borde de 1 px, a **2,76:1** en tema claro.
+- ⚠️ **El panel de visitas de Informes no seguía al filtro de fechas.** Todo el
+  dinero se recalcula en memoria al mover el rango, pero las visitas son la
+  única consulta acotada en Firestore y solo se pedían al cargar: la pantalla
+  decía «junio» y enseñaba los visitantes de todo el año. Corregido con un
+  `effect()` sobre el rango.
+- ⚠️ **`payments.paidAt` tiene DOS tipos de Firestore dentro de producción ahora
+  mismo**: 13 filas con un mapa y **una** con un `Timestamp` de verdad —la del
+  primer cobro con tarjeta de esta mañana, que escribe el webhook con
+  `serverTimestamp()`—. Un `where('paidAt','>=',…)` devolvería 1 de 14. Es la
+  razón de fondo por la que M-56 no se puede arreglar como su título sugiere.
+- ⚠️ **El Ford Custom anuncia «Alquiler mínimo · 3 días» y la web vende 2**, por
+  200,95 €. Medido con la API pública.
+
+### M-56 — la respuesta, con números
+
+**No hay que hacer nada todavía, y no es por pereza: el arreglo que el título
+sugiere —acotar las consultas por fecha— hoy no se puede escribir.** Las fechas
+de reserva están guardadas como **mapa**, así que un `where` de rango devuelve
+cero documentos sin error, y `paidAt` tiene los dos tipos mezclados. Arreglarlo
+de verdad empieza por migrar esos campos sobre reservas vivas, contra una copia
+y en dos despliegues — mucho riesgo para ahorrar 41 lecturas.
+
+**Y el número dice que no urge.** Medido hoy en producción: **88 lecturas por
+apertura** de Informes (19 cobros + 8 reservas + 5 coches + 1 de gastos + 7 de
+mantenimiento + 1 comisión + 47 días de visitas). La cuota gratuita son 50.000
+al día, o sea **568 aperturas diarias** antes de pagar un céntimo.
+
+⚠️ **La ironía que cambia la conclusión:** las cinco colecciones «sin filtrar»
+que denuncia M-56 son 41 de esas 88 lecturas. La consulta que **sí** está bien
+acotada —`webAnalytics`— son **47**, más de la mitad, y crece 365 documentos al
+año haga lo que haga la agencia. El título señala la mitad pequeña.
+
+**El umbral: 1.000 reservas.** Lo que se romperá primero no es la factura sino
+la descarga en el móvil —una reserva mide unos 4,5 KB porque lleva seis
+snapshots dentro—. A 3,7 reservas al mes son unos 22 años; multiplicando por
+diez el negocio, unos 2. **El disparador es el número de reservas, no una
+fecha.**
+
+⚠️ **Y entonces el arreglo NO será acotar por fecha**, por dos razones que no se
+arreglan migrando nada: el gráfico de este año contra el pasado necesita dos
+años naturales completos de cobros haga lo que haga el filtro, y el reparto a
+los propietarios se deriva de **todas** las reservas cerradas. Lo que
+corresponde es un **resumen mensual precalculado**. Su precio hay que decirlo
+ahora: sería una **segunda fuente de verdad sobre qué cuenta como ingreso**, que
+es justo lo que `analytics.util.ts` existe para evitar, y la app y las functions
+no pueden compartir módulo. Ése es el motivo de fondo para no hacerlo hoy.
+
+**Lo que sí se hizo hoy, y no es M-56:** el panel de visitas siguiendo al filtro
+(era un fallo) y `vehicles` contado con `getCountFromServer()` en vez de
+traerse los documentos para usar solo `.size`.
+
+### Lo que queda, y le toca a él
+
+- ⬜ **El Ford Custom no se puede alquilar un día.** Su primer tramo empieza en
+  el **2**. Para concederlo hay que bajarlo a **1** en su ficha; no mueve ningún
+  precio ya cotizado —la base de la curva es el `pricePerDay` de ese tramo— y
+  abre el día 1 a **107,95 €** IVA incluido. Si ese importe no es el que quiere
+  cobrar, lo que hay que mover es el `pricePerDay`, y **eso sí** cambia todos
+  los precios de ese coche. Lo mismo con el Toyota Corolla de desarrollo, que
+  empieza en el 3.
+- ⬜ **El interruptor de Cloudflare**, si quiere que Perplexity y los
+  rastreadores de entrenamiento entren.
+- ⬜ **El blanco sobre el relleno de marca**: eligió «el texto deja de ser
+  blanco» y después pidió verlo. Las capturas están hechas; falta su visto bueno
+  para cambiarlo.
+
+---
+
 ## Estado a 1 de diciembre de 2026 — publicado en producción, y apartar días de un coche
 
 **Todo lo del 30 de noviembre está ya en producción.** `master` pasó de

@@ -1,6 +1,6 @@
 import { DatePickerDirective } from '@shared/directives/date-picker.directive';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { TranslatePipe } from '@shared/pipes/translate.pipe';
 import { TranslateService } from '@core/i18n/translate.service';
 import { NotificationService } from '@core/notifications/notification.service';
@@ -128,6 +128,26 @@ export class ReportsComponent implements OnInit {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
+  /**
+   * ⚠️ **El panel de visitas tiene que seguir al filtro de fechas, y no lo
+   * hacía.** Todo el dinero se recalcula en memoria al mover el rango —son
+   * `computed()`, y por eso cambiar de periodo cuesta CERO lecturas—, pero las
+   * visitas son la ÚNICA consulta de esta pantalla acotada por fecha en el
+   * propio Firestore, así que hay que volver a pedirlas. Sin esto, la pantalla
+   * decía «del 1 al 30 de junio» y enseñaba debajo los visitantes, el embudo y
+   * las rutas de todo el año: mentía sin decirlo.
+   *
+   * ⚠️ **Y se vuelve a PEDIR, no se carga la colección entera para filtrarla en
+   * memoria como el resto.** `webAnalytics` crece 365 documentos al año —hoy ya
+   * es la colección más leída de esta pantalla— y es la única que tiene un
+   * índice de rango que funciona de verdad: las fechas de reserva están
+   * guardadas como MAPA, y ahí un `where` de rango no devuelve ni un documento.
+   */
+  private readonly refrescarVisitas = effect(() => {
+    this.range();
+    void this.cargarVisitas();
+  });
+
   async ngOnInit(): Promise<void> {
     await this.load();
   }
@@ -141,7 +161,6 @@ export class ReportsComponent implements OnInit {
     } finally {
       this.loading.set(false);
     }
-    void this.cargarVisitas();
   }
 
   // --- Visitas de la web pública -------------------------------------------

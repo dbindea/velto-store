@@ -128,6 +128,7 @@ async function prepareRedsysCheckout(
   secret: string
 ): Promise<CreateRedsysLinkResponse> {
   const payment = paymentSnap.data() as any;
+  const estadoActual = payment?.status;
 
   const MERCHANT_CODE = process.env.REDSYS_MERCHANT_CODE;
   const TERMINAL = process.env.REDSYS_TERMINAL;
@@ -247,7 +248,25 @@ async function prepareRedsysCheckout(
     'redsys.transactionType': TRANSACTION_TYPE,
     'redsys.paymentUrl': paymentUrl,
     externalReference: order,
-    status: 'pending',
+    /**
+     * ⚠️ **El estado solo se escribe si de verdad cambia, y eso evita que una
+     * consulta pueda DESHACER un cobro.**
+     *
+     * Esta función la llama `getPaymentCheckout`, o sea la pantalla pública que
+     * el cliente refresca para ver si su pago ya consta. Escribiendo
+     * `status: 'pending'` siempre, había una carrera real: se lee el pago
+     * (`pending`), el webhook escribe `paid` un instante después, y esta
+     * actualización lo devuelve a `pending` **con el dinero ya cobrado**. La
+     * ventana es estrecha —hay que refrescar en esa décima— y se abriría de par
+     * en par el día que a alguien se le ocurriera reconsultar en bucle para que
+     * la pantalla se entere sola.
+     *
+     * Con la fila ya `pending` —el caso normal— no se escribe nada y la carrera
+     * desaparece. Se sigue escribiendo cuando el estado venía de otro sitio
+     * (`failed` tras una denegación, y se emite un pedido nuevo), que es el
+     * único caso en que el campo aporta algo.
+     */
+    ...(estadoActual === 'pending' ? {} : { status: 'pending' }),
     method: 'redsys',
     source: 'redsys',
     updatedAt: admin.firestore.FieldValue.serverTimestamp()

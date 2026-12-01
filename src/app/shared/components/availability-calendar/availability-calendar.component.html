@@ -40,6 +40,7 @@
           [class.fuera-de-mes]="!celda.delMes"
           [class.hoy]="celda.hoy"
           [class.ocupado]="celda.estado === 'ocupado'"
+          [class.apartado]="celda.estado === 'apartado'"
           [class.pasado]="celda.estado === 'pasado'"
           [class.sel-inicio]="celda.posicion === 'inicio'"
           [class.sel-medio]="celda.posicion === 'medio'"
@@ -79,6 +80,9 @@
     <div class="cal-leyenda">
       <span><i class="punto libre"></i>{{ 'reservations.availabilityCalendar.free' | translate }}</span>
       <span><i class="punto ocupado"></i>{{ 'reservations.availabilityCalendar.occupied' | translate }}</span>
+      @if (blockedDays().size) {
+        <span><i class="punto apartado"></i>{{ 'reservations.availabilityCalendar.blocked' | translate }}</span>
+      }
     </div>
   }
 </div>

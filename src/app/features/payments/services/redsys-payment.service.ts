@@ -111,8 +111,20 @@ export class RedsysPaymentService {
    * importe van en `formData`, así que **el formulario es el pago**.
    *
    * El formulario se crea, se envía y se retira: no queda nada en el DOM.
+   *
+   * ⚠️ **Quién abre decide la PESTAÑA, y no este método.** Lo contó Dorel el 1
+   * de diciembre de 2026 pagando en producción: *«como la pasarela ha abierto
+   * una nueva pestaña veo que queda la anterior con el Pagar — de nuevo o
+   * actualizar y entonces sí que se queda cerrado»*.
+   *
+   * La causa no era que faltara nada: `Ds_Merchant_UrlOK` **ya** apunta a
+   * `/pay/{id}`, así que la pasarela devuelve al cliente a nuestra pantalla —
+   * pero a la pestaña que ella abrió, mientras la original se queda con el
+   * botón que pintó al cargar. En el backoffice `_blank` es lo correcto: el
+   * operador no quiere perder la ficha de la reserva. En la pantalla pública no
+   * hay nada que perder y el cliente tiene que volver a la **suya**.
    */
-  openGateway(link: RedsysLinkResponse): void {
+  openGateway(link: RedsysLinkResponse, opciones?: { nuevaPestana?: boolean }): void {
     if (!link.paymentUrl || !link.formData) {
       throw new Error('payments.errors.redsysNoForm');
     }
@@ -120,7 +132,7 @@ export class RedsysPaymentService {
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = link.paymentUrl;
-    form.target = '_blank';
+    if (opciones?.nuevaPestana !== false) form.target = '_blank';
     form.style.display = 'none';
 
     for (const [name, value] of Object.entries(link.formData)) {

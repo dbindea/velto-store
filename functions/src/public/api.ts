@@ -46,6 +46,7 @@ import {
   widenToFullDays,
 } from './core';
 import type { VentanaOcupada } from './core';
+import { ventanaDeBloqueo } from './vehicle-block';
 import type { PublicAvailableVehicle } from './types';
 import { defineSecret } from 'firebase-functions/params';
 import { companyConfig } from '../company-config';
@@ -184,9 +185,10 @@ const OCUPA_SIEMPRE: VentanaOcupada = { inicio: new Date(0), fin: new Date(8.64e
  * `{ seconds, nanoseconds }` que escribe esta aplicación **no filtra nada**.
  */
 async function ventanasOcupadas(vehicleId: string): Promise<VentanaOcupada[]> {
-  const [reservas, mantenimientos] = await Promise.all([
+  const [reservas, mantenimientos, bloqueos] = await Promise.all([
     firestore().collection('reservations').where('vehicleId', '==', vehicleId).get(),
     firestore().collection('vehicleMaintenance').where('vehicleId', '==', vehicleId).get(),
+    firestore().collection('vehicleBlocks').where('vehicleId', '==', vehicleId).get(),
   ]);
 
   const ventanas: VentanaOcupada[] = [];
@@ -213,6 +215,23 @@ async function ventanasOcupadas(vehicleId: string): Promise<VentanaOcupada[]> {
    */
   for (const m of mantenimientos.docs) {
     const v = ventanaDeMantenimiento(m.data());
+    if (v) ventanas.push(v);
+  }
+
+  /*
+   * ⚠️ **Los días apartados a mano, y aquí NO sale el motivo.** La web recibe
+   * días y nada más: por qué un coche está en el taller o lo tiene alquilado su
+   * propietario es asunto de la agencia. Es la misma regla de lista blanca de
+   * `public/mapper.ts`.
+   *
+   * ⚠️ **Y esto es lo que sustituye al bloqueo automático por ITV.** Desde el 1
+   * de diciembre de 2026 ni el backoffice ni la web apartan un coche porque le
+   * caduque un papel —decisión de Dorel—: el día que el coche va a pasar la
+   * ITV lo aparta él aquí, que es una decisión por fechas y no un trámite
+   * pendiente.
+   */
+  for (const b of bloqueos.docs) {
+    const v = ventanaDeBloqueo(b.data());
     if (v) ventanas.push(v);
   }
 
