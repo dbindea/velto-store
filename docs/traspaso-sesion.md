@@ -97,6 +97,20 @@
 > ⚠️ **Y aquí ponía `0c37f1a` y luego `fb0a17b`, y las dos envejecieron.** Se
 > comprueba con `git log --oneline -1 master`, no leyendo esta línea.
 >
+> ⚠️ **Al cerrar el 1 de diciembre de 2026 NO QUEDA NADA POR DESPLEGAR, y esta
+> vez incluye producción.** `master` y `develop` están en el mismo commit;
+> producción lleva las reglas de Firestore con `vehicleBlocks`, **ocho**
+> functions actualizadas —`publicVehicleDetail`, `checkPublicAvailability`,
+> `publicVehicles`, `createBookingRequest`, `getPaymentCheckout`,
+> `createRedsysPaymentLink`, `sendDailyDigest` y `previewDailyDigest`— y los dos
+> sitios de hosting. Medido: **35 functions y ninguna de la AEAT**, y el chunk
+> `buscador.*.js` servido por `veltomobility.com` con el mismo hash que la build
+> local.
+>
+> ⚠️ **Lo único que sigue sin desplegarse a propósito es `storage.rules`**, que
+> solo difiere en un comentario. Entra con el siguiente despliegue de reglas que
+> haya por otro motivo.
+>
 > 📋 **Y por la tarde del 1 de diciembre entraron nueve decisiones suyas**, con
 > N-49 y M-71 hechos. El detalle, en
 > [mejoras-pendientes.md](mejoras-pendientes.md) § 1 de diciembre (tarde). Lo
