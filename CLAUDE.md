@@ -4534,27 +4534,122 @@ pidiendo 50 € y el cobro 30, sin que nada las volviera a cuadrar. Eso se toca 
 la edición de la reserva, que mueve las dos a la vez. La pantalla lo dice y
 ofrece el salto.
 
-⚠️ **El pedido (`Ds_Merchant_Order`) NO se regenera en cada llamada.** Es la referencia
-con la que el webhook encuentra el pago, y esta misma función la invoca la pantalla que
-el cliente **refresca para ver si su pago ya consta**. Regenerándolo, el aviso de Redsys
-llegaba con un pedido que el documento ya no guardaba, el webhook respondía «No payment
-found» y **el cobro se perdía con el dinero ya cargado en la tarjeta** (F-32, 4 de
-septiembre de 2026, 1 € real).
+⚠️ **UN PEDIDO NUEVO POR CADA FORMULARIO ENTREGADO, y aquí ponía lo contrario.**
 
-Tres reglas, y las tres hacen falta:
+Decía que el pedido «NO se regenera en cada llamada» y que lo decidía
+`resolveOrder()` mirando si había llegado un aviso del banco. Esa función **ya
+no existe**, y el centinela era falso: Redsys consume el pedido en cuanto acepta
+el formulario de `realizarPago`, pero hay desenlaces que lo consumen y **no
+notifican nunca** —un fallo de autenticación 3-D Secure no llega a autorización;
+lo mismo si el cliente abandona la pasarela o caduca la sesión—. En esos casos
+`responseCode` se quedaba vacío, se volvía a firmar el **mismo** pedido y la
+pasarela lo rechazaba con **SIS0051**. Cada reintento, siempre.
 
-- `resolveOrder()` **reutiliza** el pedido mientras no haya llegado ningún aviso para él.
-  Si ya llegó —una denegación— hay que emitir uno nuevo: la pasarela rechaza un pedido ya
-  procesado con **SIS0051**.
-- `redsys.issuedOrders` guarda **todos** los emitidos, y el webhook busca ahí cuando el
+⚠️ **Y no salía en ningún log**, que es lo que lo hizo durar: el rechazo lo da la
+pasarela **antes** de crear la operación, así que no hay aviso al webhook ni
+línea nuestra. Todo el síntoma vive en la pantalla del banco. Lo contó Dorel el
+16 de diciembre de 2026 —«al volver a intentarlo sale en redsys como referencia
+duplicada»— y el repositorio ya tenía la prueba escrita sin que nadie juntara las
+dos piezas: `docs/tpv-bbva.md` § 3 bis mide, del 9 de noviembre, que un fallo de
+3DS no notifica nada.
+
+Las reglas, y las cuatro hacen falta:
+
+- **El pedido se acuña en cada entrega de formulario** (`newOrder()`), dentro de
+  una transacción y **fuera** de ella el propio `newOrder()` — Firestore reintenta
+  una transacción que choca, y acuñarlo dentro quemaría un pedido por reintento.
+- **Lo que sostiene F-32 es `redsys.issuedOrders`**, no conservar el pedido:
+  guarda todos los emitidos y el webhook busca ahí con `array-contains` cuando el
   vigente no cuadra. Así una carrera entre pantallas no cuesta un cobro.
+- ⚠️ **`redsys.order` es lo que se OFRECE y `redsys.chargedOrder` lo que el banco
+  AUTORIZÓ**, y son campos distintos desde esto. Las devoluciones leen el
+  segundo: devolver contra un pedido que el banco no autorizó no devuelve nada, y
+  el rechazo se lee como un problema del certificado. El respaldo al primero es
+  aditivo —las filas ya cobradas no se migran y para ellas coinciden.
 - Un aviso sin pago al que aplicarse **se guarda** en `redsysOrphanNotifications/{pedido}`,
   no se descarta. Puede ser dinero cobrado de verdad, y sin rastro no hay forma de saberlo
   después.
 
+⚠️ **El formulario se pide al PULSAR, no al cargar la pantalla.** Es la otra
+mitad: con la emisión en la carga, cada apertura de `/pay/:id` y cada pulsación
+de «Ya he pagado, actualizar» —el botón que el cliente más usa— quemaba un
+pedido. Y el parámetro `emitirFormulario` **por defecto emite**, a propósito: un
+bundle ya cargado en el móvil de quien abrió el enlace ayer llama sin la bandera
+y tiene que seguir recibiendo su formulario, o se encontraría un botón muerto con
+la tarjeta en la mano.
+
+⚠️ **Y un SEGUNDO cobro aprobado sobre una fila ya saldada ya no se traga.**
+Salía por un `return` mudo: dinero en la tarjeta del cliente y nada en la
+aplicación que lo contara — el mismo agujero que `redsysOrphanNotifications` tapa
+por la otra puerta. **No se puede prevenir** (un pedido entregado no se retira de
+Redsys), así que se registra con `motivo: 'cobro-duplicado'` y se avisa por
+Telegram con enlace a la ficha. **No se contabiliza**: sumarlo dejaría
+`paidAmount > amount` en una fila cuya devolución solo sabe apuntar a un pedido.
+
 Una denegación de un pedido superado se anota pero **no** marca el pago como fallido —el
 cliente pudo ser rechazado con una tarjeta y estar pagando con otra—. Aprobado sí se
 aplica siempre.
+
+⚠️ **Y pedir un enlace ya no puede DESPAGAR un cobro.** El ternario que escribía
+`status: 'pending'` desde cualquier estado que no lo fuera ya incluía `paid` y
+`partial`; hoy lo decide `estadoAlEmitirFormulario()`, que solo asciende desde
+`failed` — una fila que el cliente todavía puede pagar no debe leerse como muerta
+en la lista de Pagos.
+
+### Un cobro suelto se ASIGNA a su reserva, y el concepto es lo que hace que cuente
+
+⚠️ **El mismo dinero se podía contar dos veces, y pasó en producción.** Medido el
+16 de diciembre de 2026 en la reserva `JtUe6Uy13SX2Q2lop0eX`: 600 € cobrados de
+verdad por Redsys como **cobro libre** (autorización `944976`) que se quedaron
+sueltos, y la fila sembrada «Resto alquiler» marcada pagada **a mano** dos horas
+después. Los libros decían **1.200 €** con **600 €** reales.
+
+`payment-assign.util.ts` es la autoridad sobre qué cobro se puede atar a qué
+reserva. Es el hermano general de `signal-adoption.util.ts` —aquél adopta la
+señal de una pre-reserva **solo**, porque la solicitud guarda su
+`signalPaymentId`; aquí no hay ningún vínculo y lo pone una persona—.
+
+- ⚠️ **Asignar NO es solo escribir `reservationId`: es elegir el CONCEPTO.**
+  `calculateReservationPaymentSummary()` suma por `type`, así que un cobro atado
+  a la reserva con `type: 'free_payment'` sale en «otros» sin tocar
+  `remainingPaid`, y la reserva **no se puede cerrar nunca**. Es el mismo fallo
+  que D-5 con `rental_payment`.
+- ⚠️ **`rental_payment` NO está entre los asignables**, y no es un olvido: ése
+  significa «cóbralo todo de una vez» y se reparte entre dos filas. Aquí se mueve
+  un **documento**, y un documento solo puede ser una fila.
+- ⚠️ **La fila sembrada VACÍA se absorbe; la que ya tiene dinero, NO.** La
+  tarjeta de dinero de la reserva suma los `amount` de las filas, así que dos
+  filas de señal harían que dijera que exige el doble. Pero si la fila del
+  concepto ya tiene dinero dentro, eso no estorba: **es el duplicado**, y ahí se
+  para y se dice, porque cancelarla haría desaparecer de los libros un cobro que
+  puede ser real.
+- ⚠️ **Ningún permiso nuevo.** Asignar no mueve un céntimo: dice a qué alquiler
+  pertenece un cobro que ya existe. `editPricing` dejaría al empleado del
+  mostrador sin poder cuadrar un cobro.
+
+#### Y «este cobro no fue dinero», que es lo único que SACA dinero de los libros
+
+⚠️ **El caso de arriba no tenía ninguna salida en la aplicación.** Las tres
+puertas estaban cerradas a la vez para esa fila: `canCancel()` exige 0 cobrado,
+`canEditAmount()` rechaza lo `paid` **y** los conceptos gobernados por la
+reserva, y devolver no vale porque por esa fila nunca pasó ningún cargo.
+
+`canUndoCollection()` lo abre, y con sus frenos: **motivo obligatorio** (mín. 3
+caracteres, como las excepciones del workflow), confirmación en rojo, autor y
+fecha en las notas de la reserva, y el mismo permiso que cancelar
+(`cancelReservations`), comprobado **también en el servicio**.
+
+- ⚠️ **La fila vuelve a PENDIENTE, no se cancela.** El concepto sigue exigido —el
+  alquiler vale lo que vale—; lo que deja de ser cierto es que se cobrara.
+  Cancelándola, la reserva dejaría de pedir ese dinero y se podría cerrar sin
+  cobrarlo.
+- ⚠️ **Se NIEGA si el banco autorizó el cargo.** Un `authorizationCode` es prueba
+  positiva de que el dinero se movió; ahí lo que corresponde es **devolver**, que
+  deja rastro de las dos cosas. Un cobro en efectivo no tiene esa prueba y sí se
+  puede desapuntar: lo único que sabe la aplicación es lo que alguien tecleó.
+- ⚠️ **Y `paidAt` se borra con `deleteField()`, FUERA del mapa que se limpia.**
+  Con `paidAt: null` el limpiador quita la clave y el `updateDoc` **deja intacta**
+  la fecha: un cobro con 0 € cobrados y su fecha de cobro puesta.
 
 ### Datos de empresa
 
@@ -6151,6 +6246,113 @@ qué tengo reservado», y era peor de lo que parecía: **una lista que se abre
 recortada no se lee como un filtro puesto, se lee como que no hay más reservas**.
 Con la flota entregada y devolviendo, la pantalla decía «Ninguna reserva con este
 filtro» teniendo trabajo dentro.
+
+### Los filtros se RECUERDAN, y por eso tienen que decir que están puestos
+
+Desde el 16 de diciembre de 2026 la lista de Reservas filtra por cliente, coche,
+estado, estado de pago y rango de fechas, y **conserva el filtro al volver de una
+ficha**. Lo pidió Dorel: «si me voy a una reserva y vuelvo que esté ahí el filtro
+persistente». La aritmética está aparte y con tests en
+`reservation-filter.util.ts`, por lo mismo que el calendario de disponibilidad:
+un filtro mal calculado tiene la misma pinta que uno bueno.
+
+- ⚠️ **`sessionStorage`, NO `localStorage`** (`core/state/filter-memory.service.ts`).
+  Un filtro que sobrevive al cierre del navegador hace que la lista parezca
+  **vacía al día siguiente**, y eso no se lee como un filtro puesto: se lee como
+  que no hay reservas. Es exactamente lo que acaba de contar el párrafo de
+  arriba. Misma elección que `FormDraftService`, y por el mismo motivo.
+- ⚠️ **Y la mitad que lo hace seguro es que se DIGA.** «Quitar filtros (3)» con
+  el recuento de resultados al lado, visible **siempre** que haya filtro y no
+  solo en el estado vacío. Sin eso, recordar el filtro es recrear el fallo que
+  motivó abrir la lista en «Todas».
+- ⚠️ **No se usa la URL**, que era la otra opción. La ficha vuelve con
+  `router.navigate(['/reservations'])` en cuatro sitios y la edición en más: por
+  la URL habría que tocar todas esas llamadas, y la primera que se olvidara
+  perdería el filtro sin que nada lo dijera. La URL es lo que haría falta el día
+  que un filtro tenga que poderse **compartir**.
+- ⚠️ **Lo guardado no se cree a ciegas**: se funde sobre el valor por defecto
+  aceptando solo las claves que éste declara y con su mismo tipo. Lo que vuelve
+  de `sessionStorage` lo escribió una versión anterior de la aplicación —o
+  alguien a mano—, y detrás hay un `.filter()` que decide qué reservas se ven.
+- ⚠️ **El rango de fechas es SOLAPE y la pantalla lo dice.** «Qué tengo en estas
+  fechas»: con contención, un alquiler del 28 de noviembre al 3 de diciembre
+  desaparecería al pedir diciembre.
+- ⚠️ **Las opciones de cliente y coche se DERIVAN de lo cargado**, no de las
+  colecciones. Es el razonamiento de `invoiceKinds()`: una opción que no puede
+  encontrar nada es un desplegable que miente.
+- ⚠️ **Y el tope se explica, no se sube solo.** Cuando hay filtro puesto y queda
+  cola por detrás, la pantalla lo dice. Subirlo al filtrar convertiría un filtro
+  en una descarga de la colección entera sin que nadie lo pida.
+
+⚠️ **Y de paso se arregló la DIRECCIÓN del tope, que recortaba por el lado que no
+era.** `getReservations(tope)` ordenaba `asc` y limitaba, o sea que traía las N
+reservas **más antiguas** — y la pantalla las reordenaba después para enseñar las
+recientes primero. Pasados los 50 alquileres, lo nuevo habría dejado de salir y
+el botón de «cargar más antiguas» no podría traerlo. Hoy la dirección sigue al
+tope: con él `desc`, sin él `asc`, porque el calendario, Eventos y la ficha de un
+colaborador llaman sin tope y lo que necesitan es un recorrido cronológico. **No
+mordía todavía** —13 reservas en producción el 16 de diciembre de 2026— y por eso
+se arregló: cuando empiece a morder, lo hará en silencio.
+
+### El localizador: el número que el cliente tiene delante
+
+`R-JTUE6U`, los seis primeros caracteres del id en mayúsculas. **No es un campo
+nuevo** —la reserva no guarda ningún número— y no hacía falta inventarlo: ya lo
+imprimen el justificante, el parte de inspección y el recibo
+(`functions/src/documents/locator.ts`). Desde el 16 de diciembre de 2026 sale
+también en la cabecera de la ficha, con su botón de copiar.
+
+- ⚠️ **El rótulo es «Localizador» porque es el que va IMPRESO.** Dorel lo pidió
+  como «número de reserva»; usar esa tercera palabra dejaría al operador y al
+  cliente mirando el mismo número con dos nombres.
+- ⚠️ **Se copia el localizador, nunca el id.** Seis caracteres no reconstruyen
+  los veinte, y el id es el secreto del enlace corto `/d/r{id}`.
+- ⚠️ **La fórmula estaba copiada a mano TRES veces en la app y con dos
+  prefijos**: `R-` en el formulario de gastos (una de ellas **persistida** en
+  `expenseSnapshot.locator`) y `#` en el buscador global — que enseñaba
+  `#JTUE6U` del mismo alquiler cuyo papel dice `R-JTUE6U`. Hoy sale de
+  `reservation-locator.util.ts`, gemela de la de functions y con los **mismos
+  casos en los dos specs**, que es lo único que impide que diverjan.
+- ⚠️ **Y el localizador entra en el buscador global.** Publicar un número que el
+  propio buscador no encuentra —pegándolo entero, con su `R-`— es peor que no
+  publicarlo.
+
+### «Datos de la reserva»: el asistente llega al paso del cliente de un salto
+
+Entrando desde la ficha de un coche, el asistente fija el coche, busca y **salta**
+al paso del cliente; la cinta que dice qué coche se fijó vive dentro del paso de
+fechas y desaparece. El operador se encontraba «Seleccionar cliente» sin una sola
+pista de qué reserva estaba haciendo. Lo pidió Dorel para atender al teléfono:
+«para que de una lectura le pueda responder al cliente con él delante».
+
+`features/reservations/components/reservation-draft/` lo pinta, y **no calcula
+nada**: recibe cifras ya resueltas por los getters del asistente, que salen de
+`resolveRentalPrice()`. Si alguna se calculara allí habría dos respuestas para el
+mismo euro en la misma pantalla, y la de abajo es la que acaba en el contrato.
+
+⚠️ **Y el bloque DICE que el total puede bajar.** El descuento de fidelidad
+depende del cliente, que es justo lo que falta por elegir: un precio que se dicta
+por teléfono y luego cambia es peor que no haberlo dado.
+
+### La pestaña del cliente no puede decir «Backoffice»
+
+`index.html` es una cáscara única para las **cuatro** rutas de cliente, así que
+su `<title>`, su `og:title` y el `name` del manifiesto los lee quien va a pagar.
+Decían «VELTO MOBILITY · Backoffice». El título por pantalla vive hoy en
+`Route.title` **como clave i18n** y lo resuelve `TituloDeLaPantalla`
+(`core/routing/title.strategy.ts`); la cáscara se queda con la marca a secas,
+porque es lo que se ve antes de que Angular arranque.
+
+⚠️ **Y lo vigila `scripts/comprobar-cascara.js`, colgado de `build`** —no del
+workflow, que `firebase init hosting:github` reescribe sin avisar—. Ninguna de
+las comprobaciones que ya había mira esos dos ficheros: ni el build, ni el lint,
+ni los tests, ni `i18n:audit`, ni `css:audit`. Sin él, «acordarse» volvía a ser
+el único mecanismo.
+
+⚠️ **El `og:*` NO se puede hacer por ruta**, y conviene saberlo para no
+intentarlo: no hay SSR ni prerender y `firebase.json` reescribe `**` a
+`index.html`, así que el rastreador lee siempre el mismo HTML. Un `Meta` de
+Angular parecería arreglarlo y no arreglaría nada.
 
 ## Continuidad: copias, emergencia y una sola cuenta
 

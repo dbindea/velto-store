@@ -166,7 +166,10 @@
     "emailSent": "Sent by email",
     "emailSentOn": "Sent by email on {date}",
     "copy": "Copy",
-    "copyFailed": "Could not copy"
+    "copyFailed": "Could not copy",
+    "clearFilters": "Clear filters",
+    "from": "From",
+    "to": "To"
   },
   "contracts": {
     "actions": {
@@ -720,12 +723,15 @@
       "payTo": "You are paying",
       "refresh": "I have paid, refresh",
       "secureNote": "Payment processed by Redsys. We never store your card details.",
+      "pageTitle": "Secure card payment",
       "subtitle": "Secure payment",
       "unavailableMessage": "This charge cannot be paid right now. Please get in touch with us.",
       "unavailableTitle": "Payment unavailable",
       "signalTerms": "Your booking is closed and confirmed once the down payment is made. Even so, if you change your mind, we refund the down payment in full until 23:59 on the same day you pay it, as long as you have not already picked up the car. After that, the down payment is not refundable.",
       "signalTermsLink": "Read the cancellation policy",
-      "terms": "Cancellations and refunds"
+      "terms": "Cancellations and refunds",
+      "preparing": "Preparing the payment…",
+      "payFailed": "The payment could not be prepared. Try again or get in touch."
     },
     "confirm": {
       "cancelMessage": "The payment will be cancelled and will no longer count as outstanding.",
@@ -768,7 +774,10 @@
       "loadFailed": "The payments could not be loaded.",
       "markPaidFailed": "The payment could not be marked as paid.",
       "redsysNoForm": "Redsys did not return the form data",
-      "redsysNotConfigured": "Redsys is not configured in this environment"
+      "redsysNotConfigured": "Redsys is not configured in this environment",
+      "alreadyPaid": "This charge is already paid.",
+      "chargeCancelled": "This charge has been cancelled.",
+      "nothingDue": "This charge has nothing left to pay."
     },
     "fields": {
       "amount": "Amount",
@@ -922,6 +931,59 @@
       "refuelPenalty": "Refuel penalty",
       "remainingPayment": "Remaining rental",
       "rentalPayment": "Full payment"
+    },
+    "assign": {
+      "title": "Assign to a reservation",
+      "hint": "This charge does not belong to any reservation. Attach it to its own and pick which concept it covers: the concept is what makes the money count towards the rental balance.",
+      "open": "Assign to a reservation",
+      "reservation": "Reservation",
+      "concept": "Concept it covers",
+      "pickReservation": "Pick the reservation",
+      "pickConcept": "Pick the concept",
+      "save": "Assign",
+      "saved": "Charge assigned to the reservation",
+      "failed": "The charge could not be assigned",
+      "note": "A loose charge was assigned to this reservation.",
+      "denied": {
+        "notFound": "Charge not found.",
+        "alreadyAttached": "This charge already belongs to a reservation. A charge belongs to one rental and only one.",
+        "cancelled": "A cancelled charge is not money: assigning it would leave a concept nobody could ever collect.",
+        "notACharge": "A refund or a deposit retention goes the other way: it would subtract where you expect it to add."
+      },
+      "problems": {
+        "reservationRequired": "Pick which reservation it belongs to.",
+        "typeRequired": "Pick which concept it covers."
+      },
+      "errors": {
+        "reservationNotFound": "Reservation not found.",
+        "badType": "That concept does not take an assigned charge.",
+        "reservationsFailed": "Reservations could not be loaded.",
+        "conceptAlreadyCollected": "That reservation already has a charge for that concept WITH money in it. Assigning on top would count the same money twice: check which of the two is the right one first."
+      }
+    },
+    "undo": {
+      "title": "This charge was not money",
+      "hint": "For an entry typed by hand that never matched money actually received. The row goes back to pending —the concept is still owed— and who did it and why is recorded.",
+      "open": "Declare no money came in",
+      "reason": "Reason",
+      "reasonPlaceholder": "E.g.: the same charge was recorded twice",
+      "save": "Undo the collection",
+      "saved": "Collection undone: the row is pending again",
+      "failed": "The collection could not be undone",
+      "note": "It was declared that no money came in for a charge.",
+      "confirmTitle": "Declare that no money came in?",
+      "confirmMessage": "This amount will stop counting in the books and the row will be pending again. If the money did come in, the right move is a refund, not this.",
+      "problems": {
+        "reasonRequired": "Write why: it is saved with your name and the date."
+      },
+      "denied": {
+        "notFound": "Charge not found.",
+        "notACharge": "A refund or a retention is not a charge.",
+        "cancelled": "This charge is already cancelled.",
+        "nothingCollected": "Nothing is recorded as received for this charge.",
+        "alreadyRefunded": "This charge already has a refund: there the money left the proper way.",
+        "bankAuthorised": "The bank authorised this charge, so the money really moved. The right move is a refund."
+      }
     }
   },
   "permissions": {
@@ -1011,6 +1073,9 @@
     }
   },
   "reservations": {
+    "locator": "Booking reference",
+    "copyLocator": "Copy the booking reference",
+    "locatorCopied": "Booking reference copied",
     "actions": {
       "cancel": "Cancel reservation",
       "close": "Close reservation",
@@ -1276,7 +1341,8 @@
       "vatBase": "Taxable base",
       "vatExempt": "No VAT",
       "vatExemptHint": "The customer pays the agreed price, and neither the contract nor the quote mentions VAT.",
-      "vatExemptTag": "Rental without VAT"
+      "vatExemptTag": "Rental without VAT",
+      "title": "Price"
     },
     "quote": {
       "copied": "Link copied. You can paste it into WhatsApp.",
@@ -1356,6 +1422,19 @@
       "lockedHint": "Pick the dates on the calendar. The car is already chosen.",
       "lockedGone": "This car is not available on those dates",
       "lockedChange": "Choose another car"
+    },
+    "draft": {
+      "title": "Reservation details",
+      "beforeClient": "The total may go down once you pick the client: their loyalty discount has not been applied yet."
+    },
+    "filters": {
+      "client": "Client",
+      "vehicle": "Car",
+      "status": "Status",
+      "paymentStatus": "Payment status",
+      "datesHint": "Shows reservations that overlap that range, even if they start before or end after.",
+      "loadedOnly": "Filtering over the reservations already loaded. If an older one is missing, tap «Load more».",
+      "results": "reservations"
     }
   },
   "search": {

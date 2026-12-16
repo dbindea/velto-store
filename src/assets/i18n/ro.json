@@ -166,7 +166,10 @@
     "emailSent": "Trimis prin e-mail",
     "emailSentOn": "Trimis prin e-mail pe {date}",
     "copy": "Copiază",
-    "copyFailed": "Nu s-a putut copia"
+    "copyFailed": "Nu s-a putut copia",
+    "clearFilters": "Șterge filtrele",
+    "from": "De la",
+    "to": "Până la"
   },
   "contracts": {
     "actions": {
@@ -720,12 +723,15 @@
       "payTo": "Plătești către",
       "refresh": "Am plătit, actualizează",
       "secureNote": "Plată procesată de Redsys. Nu păstrăm datele cardului tău.",
+      "pageTitle": "Plată securizată cu cardul",
       "subtitle": "Plată securizată",
       "unavailableMessage": "Această plată nu poate fi efectuată acum. Te rugăm să ne contactezi.",
       "unavailableTitle": "Plată indisponibilă",
       "signalTerms": "Rezervarea se închide și rămâne confirmată la plata avansului. Chiar și așa, dacă te răzgândești, îți restituim avansul integral până la ora 23:59 a aceleiași zile în care îl plătești, cu condiția să nu fi preluat deja mașina. După acest termen, avansul nu mai este rambursabil.",
       "signalTermsLink": "Citește politica de anulare",
-      "terms": "Anulări și rambursări"
+      "terms": "Anulări și rambursări",
+      "preparing": "Se pregătește plata…",
+      "payFailed": "Plata nu a putut fi pregătită. Încearcă din nou sau scrie-ne."
     },
     "confirm": {
       "cancelMessage": "Încasarea va fi anulată și nu va mai fi considerată restantă.",
@@ -768,7 +774,10 @@
       "loadFailed": "Încasările nu au putut fi încărcate.",
       "markPaidFailed": "Încasarea nu a putut fi marcată ca plătită.",
       "redsysNoForm": "Redsys nu a returnat datele formularului",
-      "redsysNotConfigured": "Redsys nu este configurat în acest mediu"
+      "redsysNotConfigured": "Redsys nu este configurat în acest mediu",
+      "alreadyPaid": "Această plată este deja achitată.",
+      "chargeCancelled": "Această plată a fost anulată.",
+      "nothingDue": "Această plată nu mai are nimic de achitat."
     },
     "fields": {
       "amount": "Sumă",
@@ -922,6 +931,59 @@
       "refuelPenalty": "Penalizare realimentare",
       "remainingPayment": "Rest închiriere",
       "rentalPayment": "Plată integrală"
+    },
+    "assign": {
+      "title": "Atribuie unei rezervări",
+      "hint": "Această plată nu aparține niciunei rezervări. Leag-o de a ei și alege ce concept acoperă: conceptul este cel care face ca banii să conteze la soldul închirierii.",
+      "open": "Atribuie unei rezervări",
+      "reservation": "Rezervare",
+      "concept": "Conceptul acoperit",
+      "pickReservation": "Alege rezervarea",
+      "pickConcept": "Alege conceptul",
+      "save": "Atribuie",
+      "saved": "Plata a fost atribuită rezervării",
+      "failed": "Plata nu a putut fi atribuită",
+      "note": "O plată neatribuită a fost legată de această rezervare.",
+      "denied": {
+        "notFound": "Plata nu a fost găsită.",
+        "alreadyAttached": "Această plată aparține deja unei rezervări. O plată aparține unei singure închirieri.",
+        "cancelled": "O plată anulată nu înseamnă bani: atribuirea ei ar lăsa un concept pe care nimeni nu l-ar putea încasa.",
+        "notACharge": "O restituire sau o reținere de garanție merge în direcția opusă: ar scădea acolo unde te aștepți să adune."
+      },
+      "problems": {
+        "reservationRequired": "Alege cărei rezervări îi aparține.",
+        "typeRequired": "Alege ce concept acoperă."
+      },
+      "errors": {
+        "reservationNotFound": "Rezervarea nu a fost găsită.",
+        "badType": "Acel concept nu acceptă o plată atribuită.",
+        "reservationsFailed": "Rezervările nu au putut fi încărcate.",
+        "conceptAlreadyCollected": "Rezervarea are deja o plată pentru acel concept CU bani în ea. Atribuirea peste ar număra aceiași bani de două ori: verifică mai întâi care dintre cele două este cea corectă."
+      }
+    },
+    "undo": {
+      "title": "Această plată nu a fost bani",
+      "hint": "Pentru o înregistrare făcută manual care nu a corespuns niciodată unor bani primiți. Rândul redevine în așteptare —conceptul rămâne datorat— și se notează cine a făcut-o și de ce.",
+      "open": "Declară că nu au intrat bani",
+      "reason": "Motiv",
+      "reasonPlaceholder": "Ex.: aceeași plată a fost notată de două ori",
+      "save": "Anulează încasarea",
+      "saved": "Încasare anulată: rândul este din nou în așteptare",
+      "failed": "Încasarea nu a putut fi anulată",
+      "note": "S-a declarat că pentru o plată nu au intrat bani.",
+      "confirmTitle": "Declari că nu au intrat bani?",
+      "confirmMessage": "Această sumă nu va mai conta în registre, iar rândul va redeveni în așteptare. Dacă banii chiar au intrat, soluția corectă este restituirea, nu aceasta.",
+      "problems": {
+        "reasonRequired": "Scrie de ce: se salvează cu numele tău și data."
+      },
+      "denied": {
+        "notFound": "Plata nu a fost găsită.",
+        "notACharge": "O restituire sau o reținere nu este o încasare.",
+        "cancelled": "Această plată este deja anulată.",
+        "nothingCollected": "Nu există nimic înregistrat ca primit pentru această plată.",
+        "alreadyRefunded": "Această plată are deja o restituire: acolo banii au ieșit pe calea corectă.",
+        "bankAuthorised": "Banca a autorizat această tranzacție, deci banii chiar s-au mișcat. Soluția corectă este restituirea."
+      }
     }
   },
   "permissions": {
@@ -1011,6 +1073,9 @@
     }
   },
   "reservations": {
+    "locator": "Cod rezervare",
+    "copyLocator": "Copiază codul rezervării",
+    "locatorCopied": "Cod rezervare copiat",
     "actions": {
       "cancel": "Anulează rezervarea",
       "close": "Închide rezervarea",
@@ -1276,7 +1341,8 @@
       "vatBase": "Bază impozabilă",
       "vatExempt": "Fără TVA",
       "vatExemptHint": "Clientul plătește prețul convenit, iar nici contractul, nici oferta nu menționează TVA.",
-      "vatExemptTag": "Închiriere fără TVA"
+      "vatExemptTag": "Închiriere fără TVA",
+      "title": "Preț"
     },
     "quote": {
       "copied": "Link copiat. Îl poți lipi în WhatsApp.",
@@ -1356,6 +1422,19 @@
       "lockedHint": "Alege datele în calendar. Mașina este deja aleasă.",
       "lockedGone": "Această mașină nu este disponibilă în acele date",
       "lockedChange": "Alege altă mașină"
+    },
+    "draft": {
+      "title": "Datele rezervării",
+      "beforeClient": "Totalul poate scădea după ce alegi clientul: reducerea lui de fidelitate încă nu a fost aplicată."
+    },
+    "filters": {
+      "client": "Client",
+      "vehicle": "Mașină",
+      "status": "Stare",
+      "paymentStatus": "Stare plată",
+      "datesHint": "Apar rezervările care se suprapun cu intervalul, chiar dacă încep mai devreme sau se termină mai târziu.",
+      "loadedOnly": "Se filtrează peste rezervările deja încărcate. Dacă lipsește una mai veche, apasă «Încarcă mai multe».",
+      "results": "rezervări"
     }
   },
   "search": {

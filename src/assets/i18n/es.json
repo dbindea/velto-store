@@ -166,7 +166,10 @@
     "emailSent": "Enviado por correo",
     "emailSentOn": "Enviado por correo el {date}",
     "copy": "Copiar",
-    "copyFailed": "No se pudo copiar"
+    "copyFailed": "No se pudo copiar",
+    "clearFilters": "Quitar filtros",
+    "from": "Desde",
+    "to": "Hasta"
   },
   "contracts": {
     "actions": {
@@ -720,12 +723,15 @@
       "payTo": "Vas a pagar a",
       "refresh": "Ya he pagado, actualizar",
       "secureNote": "Pago procesado por Redsys. No guardamos los datos de tu tarjeta.",
+      "pageTitle": "Pago seguro con tarjeta",
       "subtitle": "Pago seguro",
       "unavailableMessage": "Este cobro no se puede pagar ahora mismo. Ponte en contacto con nosotros.",
       "unavailableTitle": "Pago no disponible",
       "signalTerms": "La reserva se cierra y queda confirmada al abonarse la señal. Aun así, si cambias de idea, te devolvemos la señal íntegramente hasta las 23:59 del mismo día en que la pagas, siempre que no hayas recogido ya el coche. Pasado ese plazo, la señal no será reembolsable.",
       "signalTermsLink": "Leer la política de cancelación",
-      "terms": "Cancelaciones y devoluciones"
+      "terms": "Cancelaciones y devoluciones",
+      "preparing": "Preparando el pago…",
+      "payFailed": "No se ha podido preparar el pago. Vuelve a intentarlo o escríbenos."
     },
     "confirm": {
       "cancelMessage": "El cobro quedará cancelado y dejará de contar como pendiente.",
@@ -768,7 +774,10 @@
       "loadFailed": "No se han podido cargar los cobros.",
       "markPaidFailed": "No se ha podido marcar el cobro como pagado.",
       "redsysNoForm": "Redsys no ha devuelto los datos del formulario",
-      "redsysNotConfigured": "Redsys no está configurado en este entorno"
+      "redsysNotConfigured": "Redsys no está configurado en este entorno",
+      "alreadyPaid": "Este cobro ya está pagado.",
+      "chargeCancelled": "Este cobro está anulado.",
+      "nothingDue": "Este cobro no tiene nada pendiente."
     },
     "fields": {
       "amount": "Importe",
@@ -922,6 +931,59 @@
       "refuelPenalty": "Penalización repostaje",
       "remainingPayment": "Resto alquiler",
       "rentalPayment": "Pago completo"
+    },
+    "assign": {
+      "title": "Asignar a una reserva",
+      "hint": "Este cobro no pertenece a ninguna reserva. Átalo a la suya y elige qué concepto cubre: es el concepto lo que hace que el dinero cuente para el saldo del alquiler.",
+      "open": "Asignar a una reserva",
+      "reservation": "Reserva",
+      "concept": "Concepto que cubre",
+      "pickReservation": "Elige la reserva",
+      "pickConcept": "Elige el concepto",
+      "save": "Asignar",
+      "saved": "Cobro asignado a la reserva",
+      "failed": "No se ha podido asignar el cobro",
+      "note": "Se asignó un cobro que estaba suelto.",
+      "denied": {
+        "notFound": "No se encuentra el cobro.",
+        "alreadyAttached": "Este cobro ya es de una reserva. Un cobro pertenece a un alquiler y solo a uno.",
+        "cancelled": "Un cobro anulado no es dinero: asignarlo dejaría en la reserva un concepto que nadie podría cobrar.",
+        "notACharge": "Una devolución o una retención de fianza van en dirección contraria: restarían donde esperas que sumen."
+      },
+      "problems": {
+        "reservationRequired": "Elige a qué reserva pertenece.",
+        "typeRequired": "Elige qué concepto cubre."
+      },
+      "errors": {
+        "reservationNotFound": "No se encuentra la reserva.",
+        "badType": "Ese concepto no admite un cobro asignado.",
+        "reservationsFailed": "No se han podido cargar las reservas.",
+        "conceptAlreadyCollected": "Esa reserva ya tiene un cobro de ese concepto CON dinero dentro. Asignar encima contaría el mismo dinero dos veces: revisa cuál de los dos es el bueno antes de asignar."
+      }
+    },
+    "undo": {
+      "title": "Este cobro no fue dinero",
+      "hint": "Para un apunte hecho a mano que nunca correspondió a dinero recibido. La fila vuelve a quedar pendiente —el concepto sigue exigido— y queda anotado quién lo hizo y por qué.",
+      "open": "Declarar que no entró dinero",
+      "reason": "Motivo",
+      "reasonPlaceholder": "Ej.: se apuntó dos veces el mismo cobro",
+      "save": "Desapuntar el cobro",
+      "saved": "Cobro desapuntado: la fila vuelve a estar pendiente",
+      "failed": "No se ha podido desapuntar el cobro",
+      "note": "Se declaró que por un cobro no entró dinero.",
+      "confirmTitle": "¿Declarar que no entró dinero?",
+      "confirmMessage": "Este importe dejará de contar en los libros y la fila volverá a quedar pendiente. Si el dinero sí entró, lo que corresponde es devolverlo, no esto.",
+      "problems": {
+        "reasonRequired": "Escribe por qué: queda guardado con tu nombre y la fecha."
+      },
+      "denied": {
+        "notFound": "No se encuentra el cobro.",
+        "notACharge": "Una devolución o una retención no son un cobro.",
+        "cancelled": "Este cobro ya está anulado.",
+        "nothingCollected": "Por este cobro no consta que entrara nada.",
+        "alreadyRefunded": "Este cobro ya tiene una devolución: ahí el dinero salió por la vía buena.",
+        "bankAuthorised": "El banco autorizó este cargo, así que el dinero se movió de verdad. Lo que corresponde es devolverlo."
+      }
     }
   },
   "permissions": {
@@ -1011,6 +1073,9 @@
     }
   },
   "reservations": {
+    "locator": "Localizador",
+    "copyLocator": "Copiar el localizador de la reserva",
+    "locatorCopied": "Localizador copiado",
     "actions": {
       "cancel": "Cancelar reserva",
       "close": "Cerrar reserva",
@@ -1276,7 +1341,8 @@
       "vatBase": "Base imponible",
       "vatExempt": "Sin IVA",
       "vatExemptHint": "El cliente paga el precio pactado y ni el contrato ni el presupuesto mencionan el IVA.",
-      "vatExemptTag": "Alquiler sin IVA"
+      "vatExemptTag": "Alquiler sin IVA",
+      "title": "Precio"
     },
     "quote": {
       "copied": "Enlace copiado. Ya puedes pegarlo en WhatsApp.",
@@ -1356,6 +1422,19 @@
       "lockedHint": "Elige las fechas en el calendario. El coche ya está elegido.",
       "lockedGone": "Este coche no está disponible en esas fechas",
       "lockedChange": "Elegir otro coche"
+    },
+    "draft": {
+      "title": "Datos de la reserva",
+      "beforeClient": "El total puede bajar al elegir el cliente: el descuento de fidelidad es suyo y todavía no se ha aplicado."
+    },
+    "filters": {
+      "client": "Cliente",
+      "vehicle": "Coche",
+      "status": "Estado",
+      "paymentStatus": "Estado de pago",
+      "datesHint": "Salen las reservas que tocan ese rango, aunque empiecen antes o terminen después.",
+      "loadedOnly": "Se filtra sobre las reservas cargadas. Si falta alguna antigua, pulsa «Cargar más».",
+      "results": "reservas"
     }
   },
   "search": {
