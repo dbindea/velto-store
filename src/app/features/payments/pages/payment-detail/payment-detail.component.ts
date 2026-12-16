@@ -22,7 +22,12 @@ import { FormErrorComponent } from '@shared/components/form-error/form-error.com
 import { ConfirmService } from '@core/notifications/confirm.service';
 import { NotificationService } from '@core/notifications/notification.service';
 import { RedsysPaymentService } from '@features/payments/services/redsys-payment.service';
-import { amountProblem, canEditAmount } from '@shared/utils/payment-edit.util';
+import {
+  amountProblem,
+  canEditAmount,
+  canUndoCollection,
+  undoReasonProblem
+} from '@shared/utils/payment-edit.util';
 import { isPaymentTypeSentinel } from '@shared/utils/payment-concept.util';
 import {
   canRefund,
@@ -31,6 +36,15 @@ import {
   refundedSoFar
 } from '@shared/utils/refund.util';
 import { ClearInputDirective } from '@shared/directives/clear-input.directive';
+import { firstValueFrom } from 'rxjs';
+import { first } from 'rxjs/operators';
+import { PaymentType } from '@shared/models/payment.model';
+import { Reservation } from '@shared/models/reservation.model';
+import { ReservationService } from '@features/reservations/services/reservation.service';
+import { PAGINA } from '@shared/utils/pagination.util';
+import { reservationLocator } from '@shared/utils/reservation-locator.util';
+import { ASSIGNABLE_TYPES, canAssignPayment } from '@shared/utils/payment-assign.util';
+import { TranslateService } from '@core/i18n/translate.service';
 
 @Component({
   selector: 'app-payment-detail',
@@ -53,6 +67,8 @@ export class PaymentDetailComponent implements OnInit {
   private router = inject(Router);
   private paymentService = inject(PaymentService);
   private redsys = inject(RedsysPaymentService);
+  private reservationService = inject(ReservationService);
+  private translate = inject(TranslateService);
   private notifications = inject(NotificationService);
   private destroyRef = inject(DestroyRef);
   /** Público: las plantillas preguntan qué permite el rol. */
@@ -294,6 +310,199 @@ export class PaymentDetailComponent implements OnInit {
   canCancel(): boolean {
     if (this.payment?.status !== 'pending' && this.payment?.status !== 'partial') return false;
     return (Number(this.payment?.paidAmount) || 0) === 0;
+  }
+
+  // === Asignar el cobro a una reserva ===
+
+  showAssignForm = false;
+  savingAssign = false;
+  assignSubmitted = false;
+  assignReservationId = '';
+  assignType: PaymentType | '' = '';
+  /** Las reservas entre las que elegir. Se cargan al abrir el formulario. */
+  assignReservations: Reservation[] = [];
+  loadingAssignReservations = false;
+
+  /** Los conceptos a los que se puede asignar. La lista vive en el util. */
+  readonly assignableTypes = ASSIGNABLE_TYPES;
+
+  /**
+   * ¿Se le puede ofrecer asignar este cobro?
+   *
+   * ⚠️ **La regla vive en el util y aquí solo se pinta lo que conteste**, que
+   * es la forma de la casa: copiar la condición en la pantalla crearía una
+   * segunda autoridad sobre a qué alquiler pertenece un euro.
+   */
+  get assignable(): boolean {
+    return canAssignPayment(this.payment).ok;
+  }
+
+  get assignLockReason(): string {
+    const d = canAssignPayment(this.payment);
+    return d.ok ? '' : d.reason;
+  }
+
+  /** Lo que falta por decidir antes de poder guardar. */
+  get assignProblems(): Record<string, string> {
+    const problems: Record<string, string> = {};
+    if (!this.assignReservationId) {
+      problems['reservation'] = 'payments.assign.problems.reservationRequired';
+    }
+    if (!this.assignType) problems['type'] = 'payments.assign.problems.typeRequired';
+    return problems;
+  }
+
+  async openAssignForm(): Promise<void> {
+    this.showAssignForm = true;
+    this.assignSubmitted = false;
+    this.loadingAssignReservations = true;
+    try {
+      /**
+       * ⚠️ **Con tope.** Son las reservas recientes, que es donde está el
+       * alquiler al que pertenece un cobro que acaba de entrar. Sin él esto
+       * leería la colección entera cada vez que alguien abre el formulario.
+       */
+      this.assignReservations =
+        (await firstValueFrom(this.reservationService.getReservations(PAGINA).pipe(first()))) || [];
+    } catch {
+      this.assignReservations = [];
+      this.notifications.error('payments.assign.errors.reservationsFailed');
+    } finally {
+      this.loadingAssignReservations = false;
+    }
+  }
+
+  closeAssignForm(): void {
+    this.showAssignForm = false;
+  }
+
+  /** Lo que se lee de cada reserva en el desplegable. */
+  assignReservationLabel(r: Reservation): string {
+    const coche = r.vehicleSnapshot
+      ? `${r.vehicleSnapshot.brand} ${r.vehicleSnapshot.model} · ${r.vehicleSnapshot.plateNumber}`
+      : '—';
+    return `${reservationLocator(r.id)} · ${coche} · ${r.clientSnapshot?.fullName || '—'}`;
+  }
+
+  async saveAssign(): Promise<void> {
+    this.assignSubmitted = true;
+    if (!this.payment?.id || Object.keys(this.assignProblems).length) return;
+    this.savingAssign = true;
+    try {
+      await this.reservationService.assignPaymentToReservation(
+        this.payment.id,
+        this.assignReservationId,
+        this.assignType as PaymentType
+      );
+      this.showAssignForm = false;
+      this.notifications.success('payments.assign.saved');
+      /**
+       * ⚠️ **No se recarga nada.** Esta ficha ESCUCHA el pago
+       * (`watchPaymentById`), así que la reserva recién atada entra sola.
+       * Volver a llamar al `watch…` apilaría un oyente de Firestore por
+       * guardado — es la regla de la casa: un stream vivo no se refresca
+       * volviéndolo a llamar.
+       */
+    } catch (error: unknown) {
+      const clave = String((error as Error)?.message || '');
+      /**
+       * ⚠️ **El motivo viaja como clave i18n y se pinta tal cual**, que es lo
+       * que permite decirle al operador «ya hay un cobro de este concepto con
+       * dinero dentro» en vez de «ha fallado». Y **sin `retry`**: reintentar
+       * un duplicado va a fallar igual — hay que decidir algo, no repetir.
+       */
+      this.notifications.error(
+        clave.startsWith('payments.') ? clave : 'payments.assign.failed'
+      );
+    } finally {
+      this.savingAssign = false;
+    }
+  }
+
+  // === Declarar que por este cobro no entró dinero ===
+
+  showUndoForm = false;
+  savingUndo = false;
+  undoSubmitted = false;
+  undoReason = '';
+
+  /** La regla vive en el util; aquí solo se pinta lo que conteste. */
+  get undoable(): boolean {
+    return (
+      this.permissions.can('cancelReservations') && canUndoCollection(this.payment).ok
+    );
+  }
+
+  get undoLockReason(): string {
+    const d = canUndoCollection(this.payment);
+    return d.ok ? '' : d.reason;
+  }
+
+  get undoReasonProblemKey(): string | null {
+    return undoReasonProblem(this.undoReason);
+  }
+
+  openUndoForm(): void {
+    this.undoReason = '';
+    this.undoSubmitted = false;
+    this.showUndoForm = true;
+  }
+
+  closeUndoForm(): void {
+    this.showUndoForm = false;
+  }
+
+  /**
+   * ⚠️ **Pregunta antes, y con `danger`.** Esto saca dinero de los libros: no
+   * es la misma pregunta que «¿guardo este cambio?». El diálogo propio ya
+   * distingue lo irreversible, y es el mecanismo de la casa — nada de
+   * `confirm()`.
+   */
+  async saveUndo(): Promise<void> {
+    this.undoSubmitted = true;
+    if (!this.payment?.id || this.undoReasonProblemKey) return;
+
+    const seguro = await this.confirm.ask({
+      title: 'payments.undo.confirmTitle',
+      message: 'payments.undo.confirmMessage',
+      confirmLabel: 'payments.undo.save',
+      danger: true
+    });
+    if (!seguro) return;
+
+    this.savingUndo = true;
+    const reservaId = this.payment.reservationId;
+    const motivo = this.undoReason.trim();
+    try {
+      await this.paymentService.undoCollection(this.payment.id, motivo);
+      /**
+       * ⚠️ **La nota va DESPUÉS y su fallo no tumba nada.** El cobro ya está
+       * desapuntado; tirar aquí dejaría al operador viendo un error sobre algo
+       * que sí ocurrió — y volviéndolo a hacer. Es la misma regla que al
+       * marcar una solicitud después de convertirla.
+       */
+      if (reservaId) {
+        try {
+          await this.reservationService.addInternalNote(
+            reservaId,
+            `${this.translate.translate('payments.undo.note')} ${motivo}`
+          );
+        } catch {
+          /* El rastro se pierde; el cambio no. */
+        }
+      }
+      this.showUndoForm = false;
+      this.notifications.success('payments.undo.saved');
+    } catch (error: unknown) {
+      const clave = String((error as Error)?.message || '');
+      this.notifications.error(
+        clave.startsWith('payments.') || clave.startsWith('permissions.')
+          ? clave
+          : 'payments.undo.failed'
+      );
+    } finally {
+      this.savingUndo = false;
+    }
   }
 
   // === Corregir el importe ===

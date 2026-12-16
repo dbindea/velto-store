@@ -389,6 +389,146 @@
       }
 
       <!--
+        Asignar el cobro a una reserva.
+
+        ⚠️ **Solo se pinta si el cobro está suelto.** En la ficha de uno que ya
+        tiene reserva no hay nada que ofrecer —y ahí arriba ya hay un enlace a
+        ella—; `canAssignPayment()` es quien lo decide, no esta plantilla.
+      -->
+      @if (assignable) {
+        <div class="detail-card assign-card">
+          <div class="card-header">
+            <i class="pi pi-link"></i>
+            <span>{{ 'payments.assign.title' | translate }}</span>
+          </div>
+          <div class="card-content">
+            <p class="hint">{{ 'payments.assign.hint' | translate }}</p>
+
+            @if (!showAssignForm) {
+              <button type="button" class="btn-secondary" (click)="openAssignForm()">
+                <i class="pi pi-link"></i>
+                {{ 'payments.assign.open' | translate }}
+              </button>
+            } @else {
+              @if (loadingAssignReservations) {
+                <p class="hint">
+                  <i class="pi pi-spin pi-spinner"></i>
+                  {{ 'common.loading' | translate }}
+                </p>
+              } @else {
+                <div class="assign-grid">
+                  <label class="assign-field">
+                    <span class="required">{{ 'payments.assign.reservation' | translate }}</span>
+                    <select class="form-control" [(ngModel)]="assignReservationId" name="assignReservation">
+                      <option value="">{{ 'payments.assign.pickReservation' | translate }}</option>
+                      @for (r of assignReservations; track r.id) {
+                        <option [value]="r.id">{{ assignReservationLabel(r) }}</option>
+                      }
+                    </select>
+                    @if (assignSubmitted && assignProblems['reservation']) {
+                      <app-form-error [problems]="assignProblems['reservation']" [show]="true" />
+                    }
+                  </label>
+
+                  <!--
+                    ⚠️ **El concepto no es un detalle: es lo que hace que el
+                    dinero CUENTE.** Un cobro atado a la reserva pero con el
+                    tipo «cobro libre» sale en «otros» sin tocar lo que falta
+                    por cobrar, y la reserva no se podría cerrar nunca.
+                  -->
+                  <label class="assign-field">
+                    <span class="required">{{ 'payments.assign.concept' | translate }}</span>
+                    <select class="form-control" [(ngModel)]="assignType" name="assignType">
+                      <option value="">{{ 'payments.assign.pickConcept' | translate }}</option>
+                      @for (t of assignableTypes; track t) {
+                        <option [value]="t">{{ PAYMENT_TYPE_LABELS[t] | translate }}</option>
+                      }
+                    </select>
+                    @if (assignSubmitted && assignProblems['type']) {
+                      <app-form-error [problems]="assignProblems['type']" [show]="true" />
+                    }
+                  </label>
+                </div>
+
+                <div class="assign-actions">
+                  <button
+                    type="button"
+                    class="btn-primary"
+                    [disabled]="savingAssign"
+                    (click)="saveAssign()"
+                  >
+                    @if (savingAssign) { <i class="pi pi-spin pi-spinner"></i> }
+                    @else { <i class="pi pi-check"></i> }
+                    {{ 'payments.assign.save' | translate }}
+                  </button>
+                  <button type="button" class="btn-secondary" (click)="closeAssignForm()">
+                    {{ 'common.cancel' | translate }}
+                  </button>
+                </div>
+              }
+            }
+          </div>
+        </div>
+      }
+
+      <!--
+        Declarar que por este cobro no entró dinero.
+
+        ⚠️ **Es la salida de un apunte hecho a mano que nunca fue dinero.** No
+        es corregir un importe ni cancelar: dice que un cobro no ocurrió, así
+        que lo saca de los libros. Por eso pide motivo, pregunta antes en rojo
+        y queda con autor y fecha en las notas de la reserva.
+
+        ⚠️ **Y no aparece si el banco autorizó el cargo**: ahí el dinero se
+        movió de verdad y lo que corresponde es devolverlo.
+      -->
+      @if (undoable) {
+        <div class="detail-card undo-card">
+          <div class="card-header">
+            <i class="pi pi-undo"></i>
+            <span>{{ 'payments.undo.title' | translate }}</span>
+          </div>
+          <div class="card-content">
+            <p class="hint">{{ 'payments.undo.hint' | translate }}</p>
+
+            @if (!showUndoForm) {
+              <button type="button" class="btn-secondary" (click)="openUndoForm()">
+                <i class="pi pi-undo"></i>
+                {{ 'payments.undo.open' | translate }}
+              </button>
+            } @else {
+              <label class="undo-field">
+                <span class="required">{{ 'payments.undo.reason' | translate }}</span>
+                <input
+                  type="text"
+                  class="form-control"
+                  [(ngModel)]="undoReason"
+                  name="undoReason"
+                  [placeholder]="'payments.undo.reasonPlaceholder' | translate"
+                />
+                <app-form-error [problems]="undoReasonProblemKey" [show]="undoSubmitted" />
+              </label>
+              <div class="assign-actions">
+                <button
+                  type="button"
+                  class="btn-danger"
+                  [disabled]="savingUndo"
+                  (click)="saveUndo()"
+                >
+                  @if (savingUndo) { <i class="pi pi-spin pi-spinner"></i> }
+                  @else { <i class="pi pi-undo"></i> }
+                  {{ 'payments.undo.save' | translate }}
+                </button>
+                <button type="button" class="btn-secondary" (click)="closeUndoForm()">
+                  {{ 'common.cancel' | translate }}
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!--
         Corregir el importe. Es para el que se teclea mal: sin esto había que
         cancelar la fila y crear otra, dejando dos apuntes donde había uno.
       -->

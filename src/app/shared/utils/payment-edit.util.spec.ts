@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { amountProblem, canEditAmount, isGovernedByReservation } from './payment-edit.util';
+import {
+  amountProblem,
+  canEditAmount,
+  canUndoCollection,
+  isGovernedByReservation,
+  undoReasonProblem
+} from './payment-edit.util';
 import type {
   Payment,
   PaymentDirection,
@@ -139,5 +145,95 @@ describe('amountProblem — el hueco no es el cero', () => {
   it('acepta subirlo por encima de lo cobrado', () => {
     const p = pago({ status: 'partial', paidAmount: 20, pendingAmount: 30 });
     expect(amountProblem(80, p)).toBeNull();
+  });
+});
+
+/**
+ * Desapuntar un cobro: declarar que por él no entró dinero.
+ *
+ * ⚠️ Es la única acción de la aplicación que SACA dinero de los libros sin
+ * moverlo, así que lo que más importa aquí son las negativas.
+ */
+describe('canUndoCollection', () => {
+  function cobro(p: Partial<Payment> = {}): Payment {
+    return {
+      id: 'p1',
+      type: 'remaining_payment' as PaymentType,
+      direction: 'income' as PaymentDirection,
+      status: 'paid' as PaymentStatus,
+      amount: 600,
+      paidAmount: 600,
+      ...p
+    } as Payment;
+  }
+
+  it('un apunte hecho a mano y sin pasarela detrás se puede desapuntar', () => {
+    // El caso real: 600 € marcados a mano sobre una fila cuyo cobro de verdad
+    // andaba suelto.
+    expect(canUndoCollection(cobro()).ok).toBe(true);
+  });
+
+  /**
+   * ⚠️ El control que de verdad protege: un código de autorización es prueba
+   * positiva de que el banco movió el dinero. Borrarlo de los libros lo
+   * escondería; lo que corresponde es devolverlo.
+   */
+  it('NO se desapunta un cargo que el banco autorizó', () => {
+    const d = canUndoCollection(
+      cobro({ redsys: { order: '0001AAAA', authorizationCode: '944976' } } as Partial<Payment>)
+    );
+    expect(d.ok).toBe(false);
+    expect(d.reason).toBe('payments.undo.denied.bankAuthorised');
+  });
+
+  it('un cobro Redsys SIN autorización sí: ahí no consta que entrara nada', () => {
+    // Es exactamente la fila de producción: tiene `redsys.order` porque se
+    // llegó a generar un enlace, pero ningún aviso del banco.
+    expect(
+      canUndoCollection(cobro({ redsys: { order: '017710105219' } } as Partial<Payment>)).ok
+    ).toBe(true);
+  });
+
+  it('no se desapunta lo que ya tiene una devolución', () => {
+    expect(canUndoCollection(cobro({ refundedAmount: 100 })).reason).toBe(
+      'payments.undo.denied.alreadyRefunded'
+    );
+  });
+
+  it('no se desapunta lo que no cobró nada', () => {
+    expect(canUndoCollection(cobro({ paidAmount: 0, status: 'pending' as PaymentStatus })).reason).toBe(
+      'payments.undo.denied.nothingCollected'
+    );
+  });
+
+  it('no se desapunta una devolución ni una retención', () => {
+    expect(canUndoCollection(cobro({ direction: 'refund' as PaymentDirection })).reason).toBe(
+      'payments.undo.denied.notACharge'
+    );
+    expect(canUndoCollection(cobro({ direction: 'retention' as PaymentDirection })).reason).toBe(
+      'payments.undo.denied.notACharge'
+    );
+  });
+
+  it('no se desapunta lo ya anulado', () => {
+    expect(canUndoCollection(cobro({ status: 'cancelled' as PaymentStatus })).reason).toBe(
+      'payments.undo.denied.cancelled'
+    );
+  });
+
+  it('sin cobro, se dice', () => {
+    expect(canUndoCollection(null).reason).toBe('payments.undo.denied.notFound');
+  });
+});
+
+describe('undoReasonProblem', () => {
+  it('el motivo es obligatorio, como en las excepciones del workflow', () => {
+    expect(undoReasonProblem('')).toBe('payments.undo.problems.reasonRequired');
+    expect(undoReasonProblem('  ')).toBe('payments.undo.problems.reasonRequired');
+    expect(undoReasonProblem('no')).toBe('payments.undo.problems.reasonRequired');
+  });
+
+  it('tres caracteres bastan', () => {
+    expect(undoReasonProblem('dup')).toBeNull();
   });
 });

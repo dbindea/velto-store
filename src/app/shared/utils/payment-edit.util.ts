@@ -72,6 +72,62 @@ export function canEditAmount(payment: Payment | null | undefined): WorkflowDeci
 }
 
 /**
+ * ¿Se puede DESAPUNTAR este cobro, o sea declarar que el dinero no entró?
+ *
+ * ⚠️ **Existe porque un apunte hecho a mano no tenía marcha atrás.** Caso real
+ * de producción, medido el 16 de diciembre de 2026: un cobro de 600 € se cobró
+ * de verdad por Redsys como cobro libre, y además se marcó a mano la fila
+ * «Resto alquiler» de la reserva. Los libros decían **1.200 €** con **600 €**
+ * reales, y las tres salidas estaban cerradas: `canCancel()` exige 0 cobrado,
+ * `canEditAmount()` rechaza lo `paid`, y devolver no vale porque por esa fila
+ * no pasó ningún cargo que devolver.
+ *
+ * ⚠️ **No es corregir un importe: es decir que un cobro nunca ocurrió**, así
+ * que saca dinero de los libros. Por eso pide motivo obligatorio, queda con
+ * autor y fecha en las notas de la reserva, y lo guarda el mismo permiso que
+ * cancelar.
+ *
+ * ⚠️ **Y se NIEGA cuando el banco autorizó el cargo.** Un `authorizationCode`
+ * es prueba positiva de que el dinero se movió: borrarlo de los libros lo
+ * escondería. Ahí lo que corresponde es **devolver**, que deja rastro de las
+ * dos cosas —que entró y que salió—. Un cobro en efectivo no tiene esa prueba
+ * y por eso sí se puede desapuntar: ahí lo único que sabe la aplicación es lo
+ * que alguien tecleó, y quien lo tecleó puede corregirlo diciendo por qué.
+ */
+export function canUndoCollection(payment: Payment | null | undefined): WorkflowDecision {
+  if (!payment) return deny('payments.undo.denied.notFound');
+
+  if (payment.direction === 'refund' || payment.direction === 'retention') {
+    return deny('payments.undo.denied.notACharge');
+  }
+
+  if (payment.status === 'cancelled') return deny('payments.undo.denied.cancelled');
+
+  if ((Number(payment.paidAmount) || 0) <= 0) {
+    return deny('payments.undo.denied.nothingCollected');
+  }
+
+  /**
+   * Parcialmente devuelto: ahí ya hay dinero que salió por la vía buena y
+   * desapuntar el resto mezclaría dos historias en una fila.
+   */
+  if ((Number(payment.refundedAmount) || 0) > 0) {
+    return deny('payments.undo.denied.alreadyRefunded');
+  }
+
+  if (payment.redsys?.authorizationCode) {
+    return deny('payments.undo.denied.bankAuthorised');
+  }
+
+  return ALLOW;
+}
+
+/** El motivo es obligatorio, igual que en las excepciones del workflow. */
+export function undoReasonProblem(reason: string | null | undefined): string | null {
+  return (reason || '').trim().length < 3 ? 'payments.undo.problems.reasonRequired' : null;
+}
+
+/**
  * ¿Vale este importe nuevo?
  *
  * ⚠️ **No puede quedar por debajo de lo ya cobrado.** Con 20 € cobrados de 50,

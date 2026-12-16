@@ -5,6 +5,7 @@ import {
   collection,
   doc,
   addDoc,
+  deleteField,
   updateDoc,
   getDoc,
   collectionData,
@@ -27,7 +28,12 @@ import {
 } from '@shared/models/payment.model';
 import { Reservation } from '@shared/models/reservation.model';
 import { PAGINA } from '@shared/utils/pagination.util';
-import { amountProblem, canEditAmount } from '@shared/utils/payment-edit.util';
+import {
+  amountProblem,
+  canEditAmount,
+  canUndoCollection,
+  undoReasonProblem
+} from '@shared/utils/payment-edit.util';
 import { reservationStatusAfterPayment } from '@shared/utils/reservation-workflow.util';
 import {
   applySettlement,
@@ -622,6 +628,68 @@ export class PaymentService {
       notes: reason,
       updatedAt: { seconds: Date.now() / 1000 }
     }));
+    if (payment.reservationId) {
+      await this.recalculateReservationPaymentSummary(payment.reservationId);
+    }
+  }
+
+  /**
+   * Declara que por este cobro no entró dinero.
+   *
+   * ⚠️ **No es cancelar ni corregir: es decir que un apunte nunca ocurrió**, y
+   * saca ese dinero de los libros. Existe por el caso de producción del 16 de
+   * diciembre de 2026 —600 € apuntados a mano sobre una fila cuyo cobro real
+   * andaba suelto— que no tenía ninguna salida en la aplicación.
+   *
+   * ⚠️ **La fila NO se cancela: vuelve a quedar PENDIENTE.** El concepto sigue
+   * exigido —el alquiler vale lo que vale—, lo que deja de ser cierto es que
+   * se cobrara. Cancelándola, la reserva pasaría a no pedir ese dinero y se
+   * podría cerrar sin cobrarlo.
+   *
+   * ⚠️ **El motivo es obligatorio y queda con autor y fecha**, por lo mismo
+   * que en `buildWorkflowException()`: dentro de seis meses hay que poder
+   * decir quién borró ese cobro y por qué.
+   */
+  async undoCollection(id: string, reason: string): Promise<void> {
+    // Defensa en profundidad: la pantalla esconde el botón y esto rechaza la
+    // llamada igualmente, venga por donde venga. Mismo permiso que cancelar,
+    // porque es la misma clase de decisión.
+    if (!this.permissions.can('cancelReservations')) {
+      throw new Error('permissions.notAllowed');
+    }
+
+    const problema = undoReasonProblem(reason);
+    if (problema) throw new Error(problema);
+
+    const docRef = doc(this.firestore, `payments/${id}`);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) throw new Error('payments.undo.denied.notFound');
+    const payment = { id: snap.id, ...snap.data() } as Payment;
+
+    const permitido = canUndoCollection(payment);
+    if (!permitido.ok) throw new Error(permitido.reason);
+
+    const total = roundMoney(Number(payment.amount) || 0);
+    await updateDoc(docRef, {
+      ...this.cleanData({
+        paidAmount: 0,
+        pendingAmount: total,
+        // Vuelve a estar pendiente, no cancelada: el concepto sigue exigido.
+        status: 'pending',
+        updatedAt: { seconds: Date.now() / 1000 }
+      }),
+      /**
+       * ⚠️ **`deleteField()`, y FUERA del mapa que se limpia.** Con
+       * `paidAt: null` el limpiador quitaría la clave del payload y un
+       * `updateDoc` sin la clave **deja intacto** lo que hubiera: el cobro se
+       * quedaría con 0 € cobrados y una fecha de cobro puesta. Y dentro del
+       * mapa, el centinela —que es un objeto con propiedades propias— acabaría
+       * convertido en `{}`, así que Firestore escribiría un mapa vacío en vez
+       * de borrar.
+       */
+      paidAt: deleteField()
+    });
+
     if (payment.reservationId) {
       await this.recalculateReservationPaymentSummary(payment.reservationId);
     }
