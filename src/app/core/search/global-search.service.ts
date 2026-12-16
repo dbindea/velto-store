@@ -6,6 +6,7 @@ import { Client } from '@shared/models/client.model';
 import { Vehicle } from '@shared/models/vehicle.model';
 import { Reservation } from '@shared/models/reservation.model';
 import { Contract } from '@shared/models/contract.model';
+import { reservationLocator } from '@shared/utils/reservation-locator.util';
 
 export interface GlobalSearchResults {
   query: string;
@@ -140,7 +141,13 @@ export class GlobalSearchService {
       });
     }
     for (const r of results.reservations) {
-      const title = `#${r.id?.slice(0, 6).toUpperCase() || ''} · ${r.clientSnapshot.fullName}`;
+      /**
+       * ⚠️ **Era `#JTUE6U` y el justificante del cliente dice `R-JTUE6U`.** La
+       * misma fórmula estaba copiada a mano aquí con otro prefijo, así que el
+       * buscador de la propia aplicación nombraba el alquiler de una manera y
+       * sus papeles de otra. Ahora las dos salen de `reservationLocator()`.
+       */
+      const title = `${reservationLocator(r.id)} · ${r.clientSnapshot.fullName}`;
       const sub = `${r.vehicleSnapshot.plateNumber} · ${r.reservationStatus}`;
       hits.push({
         kind: 'reservation',
@@ -236,8 +243,18 @@ export class GlobalSearchService {
       map((all) =>
         all
           .filter((r) => {
+            /**
+             * ⚠️ **El localizador entra además del id, y hace falta desde que
+             * se enseña.** Buscando `JTUE6U` se encuentra igualmente, porque es
+             * prefijo del id; pero el número que la ficha pone delante del
+             * operador es `R-JTUE6U`, y pegándolo entero —que es lo que uno
+             * hace— el `R-` no está en ningún campo y la búsqueda no devuelve
+             * nada. Publicar un número que el propio buscador no encuentra es
+             * peor que no publicarlo.
+             */
             const haystack = [
               r.id,
+              reservationLocator(r.id),
               r.clientSnapshot?.fullName,
               r.clientSnapshot?.documentNumber,
               r.vehicleSnapshot?.plateNumber

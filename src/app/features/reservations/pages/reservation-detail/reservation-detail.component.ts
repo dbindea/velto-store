@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { capitalizeWords, toReference, transformInput } from '@shared/utils/text-case.util';
+import { reservationLocator } from '@shared/utils/reservation-locator.util';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { first } from 'rxjs/operators';
 import { CommonModule } from '@angular/common';
@@ -767,6 +768,52 @@ export class ReservationDetailComponent implements OnInit {
 
   goBack(): void {
     this.router.navigate(['/reservations']);
+  }
+
+  // === El localizador de la reserva ===
+
+  /**
+   * El número que el cliente tiene delante cuando llama.
+   *
+   * ⚠️ **No es un campo de la reserva: no existe ninguno.** El documento solo
+   * guarda el id de Firestore, y `reservationLocator()` es su forma legible —la
+   * misma que ya imprimen el justificante, el parte de inspección y el recibo.
+   * Enseñar aquí cualquier otra cosa sería un segundo número del mismo
+   * alquiler.
+   */
+  locator(): string {
+    return reservationLocator(this.reservation?.id);
+  }
+
+  /** El tic sobre el botón, aparte del aviso. */
+  readonly locatorCopied = signal(false);
+  private locatorCopiedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Copia el localizador y lo dice.
+   *
+   * ⚠️ **Se copia el localizador, nunca el id.** Seis caracteres no permiten
+   * reconstruir los veinte, y el id es el secreto del enlace corto `/d/r{id}`.
+   *
+   * ⚠️ **El tic va ADEMÁS del aviso, no en su lugar.** El aviso sale abajo a la
+   * derecha y este botón está arriba a la izquierda: en un monitor ancho el
+   * operador puede no mirar allí. Y el temporizador se **cancela** antes de
+   * rearmarse, o dos pulsaciones seguidas dejarían el primero apagando el tic
+   * de la segunda.
+   *
+   * ⚠️ **Y el fallo se dice.** Un botón de copiar que no copia y se calla deja
+   * al operador dictándole al cliente un número que no está en el portapapeles.
+   */
+  async copyLocator(): Promise<void> {
+    const copied = await this.documentService.copyToClipboard(this.locator());
+    if (!copied) {
+      this.notifications.error('common.copyFailed');
+      return;
+    }
+    this.notifications.success('reservations.locatorCopied');
+    this.locatorCopied.set(true);
+    if (this.locatorCopiedTimer) clearTimeout(this.locatorCopiedTimer);
+    this.locatorCopiedTimer = setTimeout(() => this.locatorCopied.set(false), 2000);
   }
 
   /**

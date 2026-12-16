@@ -131,6 +131,73 @@
   }
 }
 
+/**
+ * El localizador y su botón de copiar.
+ *
+ * ⚠️ **Va aquí, FUERA de `.title-row`**, y la sangría lo dice: el `}` de la
+ * línea de arriba cierra el `h1` anidado y éste cierra `.title-row`. Anidado
+ * dentro, Angular lo compilaría a `.title-row[_ngcontent] .reservation-locator[_ngcontent]`
+ * —un selector descendente que no coincidiría nunca, porque el `<p>` es
+ * HERMANO de `.title-row`— y el fallo sería MUDO: el párrafo saldría sin
+ * tamaño, el icono sin color y el botón sin geometría ninguna. `css:audit` lo
+ * daría por bueno, porque las clases sí estarían escritas. Es la «clase
+ * declarada bajo un antepasado que no la envuelve» de CLAUDE.md.
+ */
+.reservation-locator {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+
+  i {
+    // ⚠️ `--accent-strong`, no `--accent-color`: el turquesa de los RELLENOS
+    // como tinta no llega al 3:1 que pide un icono sobre la tarjeta clara.
+    color: var(--accent-strong);
+  }
+
+  code {
+    letter-spacing: 0.05em;
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+}
+
+.btn-copy-locator {
+  // ⚠️ Clase propia y no `.btn-ghost`: aquella es global pero trae
+  // `padding: 0.625rem 1.25rem`, y al lado de un chip de código deja una
+  // pastilla de botón entero. Y `.btn-icon` NO está declarada globalmente
+  // —`styles.scss` solo declara su `:disabled`, el estado y no la geometría—,
+  // que es el mismo falso negativo que dejó `.form-control` sin caja.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+
+  // Transparente de base, así que aquí el tinte SÍ vale como `background` a
+  // secas: no hay relleno que borrar.
+  &:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  // El único elemento interactivo de la cabecera sin texto: con teclado hay
+  // que poder ver dónde está el foco.
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+  }
+}
+
 .subtitle {
   font-size: 0.875rem;
   color: var(--text-secondary);

@@ -18,6 +18,33 @@
             {{ getStatusLabel(reservation.reservationStatus) }}
           </span>
         </div>
+        <!--
+          El localizador, que es el número que el cliente tiene delante cuando
+          llama.
+
+          ⚠️ **El rótulo es «Localizador» porque es el que ya va IMPRESO** en el
+          justificante de reserva (`documents-pdf.ts`). Dorel lo pidió como
+          «número de reserva»; usar esa tercera palabra dejaría al operador y al
+          cliente mirando el mismo número con dos nombres distintos.
+
+          ⚠️ **Va fuera de `.title-row` a propósito.** Dentro competiría con la
+          chapa de estado por la misma fila flex y a 390 px la empujaría a una
+          tercera línea.
+        -->
+        <p class="reservation-locator">
+          <i class="pi pi-hashtag"></i>
+          <span class="label">{{ 'reservations.locator' | translate }}:</span>
+          <code class="mono">{{ locator() }}</code>
+          <button
+            type="button"
+            class="btn-copy-locator"
+            [attr.aria-label]="'reservations.copyLocator' | translate"
+            [attr.title]="'reservations.copyLocator' | translate"
+            (click)="copyLocator()"
+          >
+            <i class="pi" [ngClass]="locatorCopied() ? 'pi-check' : 'pi-copy'"></i>
+          </button>
+        </p>
         <p class="subtitle">
           {{ reservation.totalDays }} {{ (reservation.totalDays === 1 ? 'reservations.fields.totalDay' : 'reservations.fields.totalDays') | translate }}
         </p>

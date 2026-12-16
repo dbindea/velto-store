@@ -39,6 +39,7 @@ import { PermissionsService } from '@core/auth/permissions.service';
 import { ConfirmService } from '@core/notifications/confirm.service';
 import { capitalizeWords, transformInput } from '@shared/utils/text-case.util';
 import { ClearInputDirective } from '@shared/directives/clear-input.directive';
+import { reservationLocator } from '@shared/utils/reservation-locator.util';
 
 /**
  * Alta y edición de un gasto.
@@ -219,7 +220,7 @@ export class ExpenseFormComponent implements OnInit {
   }
 
   reservationLabel(reservation: Reservation): string {
-    const locator = `R-${(reservation.id || '').slice(0, 6).toUpperCase()}`;
+    const locator = reservationLocator(reservation.id);
     return `${locator} · ${reservation.vehicleSnapshot?.plateNumber || ''} · ${
       reservation.clientSnapshot?.fullName || ''
     }`;
@@ -270,7 +271,10 @@ export class ExpenseFormComponent implements OnInit {
         ? {
             reservationId: reservation.id,
             reservationSnapshot: {
-              locator: `R-${(reservation.id || '').slice(0, 6).toUpperCase()}`,
+              // ⚠️ Esto SE PERSISTE en Firestore, así que es la copia que más
+              // caro costaría que divergiera: un gasto antiguo se quedaría con
+              // un localizador que ya no es el que imprime el justificante.
+              locator: reservationLocator(reservation.id),
               plateNumber: reservation.vehicleSnapshot?.plateNumber,
               clientName: reservation.clientSnapshot?.fullName
             }
