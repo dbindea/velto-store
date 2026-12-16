@@ -19,6 +19,17 @@ export const routes: Routes = [
   {
     path: 'sign-contract/:token',
     data: { precargar: false },
+    /**
+     * ⚠️ **Lo que va en `title` es una CLAVE i18n**, y la resuelve
+     * `TituloDeLaPantalla`. Las cuatro rutas de cliente lo llevan porque sin él
+     * heredan el `<title>` del backoffice: ver la nota de esa estrategia.
+     *
+     * Reutiliza la clave que ya pinta la cabecera de la pantalla en vez de
+     * estrenar una `pageTitle` con el mismo texto en tres idiomas. Nueve
+     * cadenas duplicadas que `i18n:audit` no puede cazar —las dos claves
+     * existirían y la paridad cuadraría— son peor que una compartida.
+     */
+    title: 'contracts.sign.title',
     loadComponent: () => import('./features/contracts/pages/sign-contract/sign-contract.component').then(m => m.SignContractComponent)
   },
   /**
@@ -57,16 +68,26 @@ export const routes: Routes = [
   {
     path: 'v',
     data: { precargar: false },
+    title: 'contracts.verify.subtitle',
     loadComponent: () => import('./features/contracts/pages/contract-verify/contract-verify.component').then(m => m.ContractVerifyComponent)
   },
   {
     path: 'v/:code',
     data: { precargar: false },
+    title: 'contracts.verify.subtitle',
     loadComponent: () => import('./features/contracts/pages/contract-verify/contract-verify.component').then(m => m.ContractVerifyComponent)
   },
   {
     path: 'pay/:paymentId',
     data: { precargar: false },
+    /**
+     * ⚠️ **Es la ÚNICA de las cuatro con clave propia**, y tiene motivo: la
+     * cabecera de la pantalla dice «Pago seguro» y la pestaña tiene que decir
+     * de qué pago se trata, porque es lo que se lee en la lista de pestañas del
+     * móvil y lo que previsualiza WhatsApp. Las otras tres reutilizan la clave
+     * de su propia cabecera.
+     */
+    title: 'payments.checkout.pageTitle',
     loadComponent: () => import('./features/payments/pages/payment-checkout/payment-checkout.component').then(m => m.PaymentCheckoutComponent)
   },
   {

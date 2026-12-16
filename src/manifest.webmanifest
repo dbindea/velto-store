@@ -1,7 +1,7 @@
 {
-  "name": "VELTO MOBILITY · Backoffice",
+  "name": "VELTO MOBILITY",
   "short_name": "Velto",
-  "description": "Gestión de alquiler de vehículos: reservas, contratos, cobros e inspecciones.",
+  "description": "Alquiler de vehículos en Arganda del Rey.",
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",

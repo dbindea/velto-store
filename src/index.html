@@ -2,10 +2,24 @@
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <title>VELTO MOBILITY · Backoffice</title>
+    <!--
+      ⚠️ **Esta cáscara la comparten el backoffice y las CUATRO rutas de
+      cliente** —`/pay/:id`, `/sign-contract/:token`, `/v/:code` y `/d/:id`—,
+      así que nada de lo que lleve dentro puede hablar de la herramienta
+      interna. Decía «VELTO MOBILITY · Backoffice», y eso era lo que leía en su
+      móvil quien iba a pagar con la tarjeta en la mano.
+
+      El título por pantalla vive en `Route.title` como clave i18n y lo resuelve
+      `TituloDeLaPantalla` (`core/routing/title.strategy.ts`). Aquí se queda la
+      marca a secas a propósito: es lo que se ve **antes de que Angular
+      arranque**, así que no puede haber nada que luego haya que esconder.
+
+      Lo vigila `scripts/comprobar-cascara.js`, colgado de `build`.
+    -->
+    <title>VELTO MOBILITY</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="description" content="VELTO MOBILITY — Plataforma de gestión de alquiler de vehículos. Reservas, contratos digitales, pagos Redsys, inspecciones y mantenimiento." />
+    <meta name="description" content="VELTO MOBILITY — Alquiler de vehículos en Arganda del Rey." />
     <meta name="theme-color" content="#20A48F" />
     <meta name="color-scheme" content="light dark" />
 
@@ -38,11 +52,42 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Velto" />
 
-    <meta property="og:title" content="VELTO MOBILITY · Backoffice" />
-    <meta property="og:description" content="Plataforma de gestión de alquiler de vehículos" />
+    <!--
+      La previsualización del enlace, o sea lo que se ve en WhatsApp **antes de
+      pulsar** — que es exactamente como llega un `/pay/:id`.
+
+      ⚠️ **No puede ser distinta por ruta, y conviene saber por qué**: no hay
+      SSR ni prerender (`angular.json` no declara `server`, `prerender` ni
+      `ssr`) y `firebase.json` reescribe `**` a `/index.html`, así que un
+      rastreador —que no ejecuta JavaScript— lee siempre este mismo HTML. Un
+      `Meta` de Angular en tiempo de ejecución parecería arreglarlo y no
+      arreglaría nada. Una tarjeta propia para el pago exigiría un segundo HTML
+      servido por Hosting; está anotado en M-74 y no se ha hecho.
+
+      ⚠️ **Y está sin medir si WhatsApp llega a pedirla**: producción sirve DOS
+      grupos `User-agent: *` —el bloque gestionado de Cloudflare con `Allow: /`
+      por delante y el nuestro con `Disallow: /` detrás— y el backoffice va con
+      `X-Robots-Tag: noindex`. Así que el texto se deja cierto para un cliente y
+      no se construye nada encima de esa suposición.
+    -->
+    <meta property="og:title" content="VELTO MOBILITY" />
+    <meta property="og:description" content="Alquiler de vehículos en Arganda del Rey." />
     <meta property="og:type" content="website" />
-    <!-- Social previews render on white cards, so use the light-background art. -->
-    <meta property="og:image" content="assets/brand/logo-on-light.svg" />
+    <!--
+      ⚠️ **PNG y ABSOLUTA, y las dos cosas por un motivo.** Estuvo apuntando a
+      `assets/brand/logo-on-light.svg`: (a) WhatsApp y Facebook **no aceptan
+      SVG** —ya está escrito en `scripts/generar-og.js` y en
+      `web/src/layouts/Base.astro`—, y (b) una ruta relativa no la resuelve un
+      rastreador que lee el HTML fuera de contexto. O sea que no se veía imagen
+      ninguna.
+
+      Apunta a la web pública y no a una copia en `src/assets/` porque
+      `index.html` es el MISMO fichero para los dos entornos: con el dominio
+      propio habría que elegir entre producción y desarrollo y romper el otro.
+      El fichero lo genera `scripts/generar-og.js`, así que rediseñar el
+      logotipo actualiza también esta tarjeta.
+    -->
+    <meta property="og:image" content="https://veltomobility.com/brand/og.png" />
 
     <!--
       ⚠️ **El tema se aplica ANTES de que baje una sola línea de CSS.**

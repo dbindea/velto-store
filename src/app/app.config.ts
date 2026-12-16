@@ -6,8 +6,14 @@ import {
 } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import localeEs from '@angular/common/locales/es';
-import { provideRouter, withInMemoryScrolling, withPreloading } from '@angular/router';
+import {
+  TitleStrategy,
+  provideRouter,
+  withInMemoryScrolling,
+  withPreloading
+} from '@angular/router';
 import { CuandoLaRedEsteLibre } from '@core/routing/preload.strategy';
+import { TituloDeLaPantalla } from '@core/routing/title.strategy';
 import { provideHttpClient } from '@angular/common/http';
 import { getApp, initializeApp, provideFirebaseApp } from '@angular/fire/app';
 import { getFirestore, provideFirestore } from '@angular/fire/firestore';
@@ -71,6 +77,15 @@ export const appConfig: ApplicationConfig = {
        */
       withPreloading(CuandoLaRedEsteLibre)
     ),
+    /**
+     * El título de la pestaña, por ruta y traducido.
+     *
+     * ⚠️ **Sustituye al `DefaultTitleStrategy` que el router provee en raíz**,
+     * así que basta el `provide`. Sin él, las cuatro rutas de cliente heredan
+     * el `<title>` de `index.html` — y durante meses eso fue «VELTO MOBILITY ·
+     * Backoffice» en el móvil de quien iba a pagar.
+     */
+    { provide: TitleStrategy, useClass: TituloDeLaPantalla },
     provideHttpClient(),
     provideFirebaseApp(() => initializeApp(environment.firebase)),
     provideFirestore(() => getFirestore()),
