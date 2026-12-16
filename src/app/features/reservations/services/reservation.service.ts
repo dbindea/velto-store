@@ -1,5 +1,5 @@
 ﻿import { Injectable, inject } from '@angular/core';
-import { Firestore, CollectionReference, arrayUnion, collection, deleteField, doc, updateDoc, getDoc, getDocs, onSnapshot, query, orderBy, where, limit, writeBatch, QueryConstraint } from '@angular/fire/firestore';
+import { Firestore, CollectionReference, arrayUnion, collection, deleteField, doc, updateDoc, getDoc, getDocs, onSnapshot, query, orderBy, where, limit, serverTimestamp, writeBatch, QueryConstraint } from '@angular/fire/firestore';
 import { Observable, from, firstValueFrom } from 'rxjs';
 import { map, first } from 'rxjs/operators';
 import { Vehicle } from '@shared/models/vehicle.model';
@@ -60,6 +60,13 @@ import {
   type AdoptableSignal
 } from '@shared/utils/signal-adoption.util';
 import { buildReservationNote } from '@shared/utils/reservation-note.util';
+import {
+  ASSIGNABLE_TYPES,
+  assignedPaymentFields,
+  canAssignPayment,
+  choqueDeConcepto
+} from '@shared/utils/payment-assign.util';
+import { Payment, PaymentType } from '@shared/models/payment.model';
 import { cleanForFirestore } from '@shared/utils/firestore-clean.util';
 import { APP_DEFAULTS } from '@shared/constants/app.constants';
 import { PaymentService } from '@features/payments/services/payment.service';
@@ -440,9 +447,30 @@ export class ReservationService {
    * listado, que es donde el tope sí es la respuesta correcta.
    */
   getReservations(tope?: number): Observable<Reservation[]> {
+    /**
+     * ⚠️ **La dirección sigue al TOPE, y sin eso el tope recortaba por el lado
+     * que no es.**
+     *
+     * Con `asc` y `limit(N)` lo que llega son las N reservas **más antiguas**,
+     * y la pantalla que lo usa —el listado— las reordena después para enseñar
+     * las recientes primero: o sea que ordenaba al revés un conjunto que ya
+     * venía mal elegido. Pasados los 50 alquileres, lo nuevo deja de salir y la
+     * lista se queda enseñando el principio de la historia, con un botón de
+     * «cargar más antiguas» que no puede traerlo.
+     *
+     * Hoy no muerde —13 reservas en producción, medido el 16 de diciembre de
+     * 2026, y `PAGINA` son 50—, y por eso se arregla ahora: cuando empiece a
+     * morder, lo hará en silencio.
+     *
+     * ⚠️ **Sin tope se queda `asc`, y no es por compatibilidad**: el
+     * calendario, Eventos y la ficha de un colaborador llaman sin él y lo que
+     * necesitan es un recorrido cronológico. Ninguno de ellos pasa tope
+     * —comprobado—, así que esto no los toca.
+     */
+    const direccion = tope ? 'desc' : 'asc';
     // El tipo se anota: sin él TypeScript lo deduce del primer elemento
     // —`QueryOrderByConstraint`— y no deja añadir el `limit`.
-    const restricciones: QueryConstraint[] = [orderBy('pickupDateTime', 'asc')];
+    const restricciones: QueryConstraint[] = [orderBy('pickupDateTime', direccion)];
     if (tope) restricciones.push(limit(tope));
     const q = query(this.reservationsRef, ...restricciones);
     return from(getDocs(q)).pipe(
@@ -1501,6 +1529,90 @@ export class ReservationService {
       requiresNewContract:
         contrato?.status === 'signed' && requiresNewContract(cambiados)
     };
+  }
+
+  /**
+   * Ata un cobro suelto a esta reserva, con el concepto que le toque.
+   *
+   * ⚠️ **Vive aquí y no en `PaymentService` porque necesita la reserva entera**
+   * —sus snapshots, su cliente, su coche— y porque lo que de verdad cambia al
+   * final es lo que la reserva dice deber.
+   *
+   * ⚠️ **La fila sembrada vacía se ABSORBE en el mismo lote.** Dejar las dos
+   * haría que la tarjeta de dinero sumara los dos `amount` y dijera que la
+   * reserva exige el doble — la contradicción que la tarjeta única vino a
+   * quitar. Y si la fila sembrada ya tiene dinero dentro, esto **se niega**:
+   * eso no es una fila que estorbe, es un segundo apunte del mismo dinero, y
+   * cancelarla haría desaparecer de los libros un cobro que puede ser real.
+   *
+   * ⚠️ **El recálculo va DESPUÉS del commit**, por el mismo motivo técnico que
+   * en `editReservation()`: `recalculateReservationPaymentSummary()` **relee**
+   * los pagos, así que dentro del lote escribiría el resumen de antes.
+   */
+  async assignPaymentToReservation(
+    paymentId: string,
+    reservationId: string,
+    type: PaymentType
+  ): Promise<void> {
+    const [pagoSnap, reserva] = await Promise.all([
+      getDoc(doc(this.firestore, 'payments', paymentId)),
+      firstValueFrom(this.getReservationById(reservationId).pipe(first()))
+    ]);
+
+    if (!pagoSnap.exists()) throw new Error('payments.assign.denied.notFound');
+    if (!reserva) throw new Error('payments.assign.errors.reservationNotFound');
+
+    const pago = { id: pagoSnap.id, ...pagoSnap.data() } as Payment;
+
+    const permitido = canAssignPayment(pago);
+    if (!permitido.ok) throw new Error(permitido.reason);
+
+    if (!ASSIGNABLE_TYPES.includes(type)) {
+      throw new Error('payments.assign.errors.badType');
+    }
+
+    const existentes = await firstValueFrom(
+      this.paymentService.getPaymentsByReservation(reservationId).pipe(first())
+    );
+    const choque = choqueDeConcepto(existentes || [], type);
+    if (choque.clase === 'duplicado') {
+      throw new Error('payments.assign.errors.conceptAlreadyCollected');
+    }
+
+    const batch = writeBatch(this.firestore);
+
+    const campos = assignedPaymentFields(reservationId, type, reserva);
+    batch.update(doc(this.firestore, 'payments', paymentId), {
+      ...this.cleanData(campos),
+      /**
+       * ⚠️ **El centinela va FUERA del mapa limpiado.** `deleteField()` es un
+       * objeto con propiedades propias: recorrido por un limpiador se queda en
+       * `{}` y Firestore escribiría un mapa vacío en vez de borrar el campo.
+       * Ya corrompió los timestamps de los contratos una vez.
+       */
+      isFreePayment: deleteField(),
+      updatedAt: serverTimestamp()
+    });
+
+    if (choque.clase === 'absorbe' && choque.fila.id) {
+      // Vacía y sin cobrar: se anula para que no haya dos filas pidiendo lo
+      // mismo. El resumen descarta lo `cancelled`, así que no borra dinero.
+      batch.update(doc(this.firestore, 'payments', choque.fila.id), {
+        status: 'cancelled',
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    await batch.commit();
+
+    await this.paymentService.recalculateReservationPaymentSummary(reservationId);
+
+    // Después del commit, por lo mismo que en `editReservation()`: si la
+    // escritura falla, no queda anotado un cambio que no llegó a ocurrir.
+    await this.addInternalNote(
+      reservationId,
+      this.translate.translate('payments.assign.note')
+    );
   }
 
   /**

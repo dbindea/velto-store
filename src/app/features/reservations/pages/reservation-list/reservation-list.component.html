@@ -11,26 +11,135 @@
     </button>
   </div>
 
-  <!-- Filters -->
+  <!--
+    Filtros.
+
+    ⚠️ **De una vía y con su setter, no `[(ngModel)]`.** El filtro vive en una
+    señal que se REEMPLAZA entera —mutarla no cambiaría la referencia y el
+    `computed` no se enteraría—, así que el doble enlace no vale: escribiría
+    dentro del objeto. Cada control lee de `filtro()` y avisa por su setter,
+    que es quien además lo guarda en la memoria de la sesión.
+
+    ⚠️ **Y el centinela de «todos» es `'all'` en TODOS los desplegables**, el
+    mismo que ya usaba `statusOptions`. Con un `<option value="">` delante
+    habría dos convenciones para lo mismo: el vacío no es `'all'`, así que la
+    cuenta de filtros activos contaría uno que no está puesto.
+  -->
   <div class="filters">
     <div class="search-box">
       <i class="pi pi-search"></i>
-      <input 
-        type="text" 
-        [(ngModel)]="searchTerm"
-        (ngModelChange)="onFilterChange()"
+      <input
+        type="text"
+        [ngModel]="filtro().search"
+        (ngModelChange)="setSearch($event)"
         [placeholder]="'common.search' | translate"
         class="form-control">
     </div>
 
-    <select 
-      class="form-control filter-select" 
-      [(ngModel)]="statusFilter"
-      (ngModelChange)="onFilterChange()">
-      @for (option of statusOptions; track option.value) {
-        <option [value]="option.value">{{ option.label | translate }}</option>
-      }
-    </select>
+    <div class="filter-row">
+      <label class="filter">
+        <span class="filter-label">{{ 'reservations.filters.client' | translate }}</span>
+        <select
+          class="form-control filter-control"
+          [ngModel]="filtro().clientId"
+          (ngModelChange)="setClient($event)">
+          <option value="all">{{ 'common.all' | translate }}</option>
+          @for (o of clientOptions(); track o.value) {
+            <option [value]="o.value">{{ o.label }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="filter">
+        <span class="filter-label">{{ 'reservations.filters.vehicle' | translate }}</span>
+        <select
+          class="form-control filter-control"
+          [ngModel]="filtro().vehicleId"
+          (ngModelChange)="setVehicle($event)">
+          <option value="all">{{ 'common.all' | translate }}</option>
+          @for (o of vehicleOptions(); track o.value) {
+            <option [value]="o.value">{{ o.label }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="filter-row">
+      <label class="filter">
+        <span class="filter-label">{{ 'reservations.filters.status' | translate }}</span>
+        <select
+          class="form-control filter-control"
+          [ngModel]="filtro().status"
+          (ngModelChange)="setStatus($event)">
+          @for (option of statusOptions; track option.value) {
+            <option [value]="option.value">{{ option.label | translate }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="filter">
+        <span class="filter-label">{{ 'reservations.filters.paymentStatus' | translate }}</span>
+        <select
+          class="form-control filter-control"
+          [ngModel]="filtro().paymentStatus"
+          (ngModelChange)="setPaymentStatus($event)">
+          @for (option of paymentStatusOptions; track option.value) {
+            <option [value]="option.value">{{ option.label | translate }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="filter-row">
+      <label class="filter">
+        <span class="filter-label">{{ 'common.from' | translate }}</span>
+        <input
+          type="date"
+          class="form-control filter-control"
+          [ngModel]="filtro().from"
+          (ngModelChange)="setFrom($event)">
+      </label>
+
+      <label class="filter">
+        <span class="filter-label">{{ 'common.to' | translate }}</span>
+        <input
+          type="date"
+          class="form-control filter-control"
+          [ngModel]="filtro().to"
+          (ngModelChange)="setTo($event)">
+      </label>
+    </div>
+
+    <!--
+      ⚠️ Un rango de fechas que no se explica es un rango que se interpreta
+      mal: aquí cuenta el SOLAPE, así que un alquiler que entra en diciembre
+      desde noviembre sale al pedir diciembre.
+    -->
+    <p class="field-hint">{{ 'reservations.filters.datesHint' | translate }}</p>
+
+    <!--
+      ⚠️ **El botón se ve SIEMPRE que haya filtro, no solo en el estado
+      vacío**, y lleva la cuenta dentro. Es lo que convierte una lista recortada
+      en una lista filtrada a ojos del operador — sin eso, un filtro que
+      sobrevive a volver de una ficha se lee como que no hay reservas.
+    -->
+    @if (hasActiveFilters()) {
+      <div class="filter-summary">
+        <span>{{ filteredReservations().length }} {{ 'reservations.filters.results' | translate }}</span>
+        <button class="btn-secondary" type="button" (click)="clearFilters()">
+          <i class="pi pi-filter-slash"></i>
+          {{ 'common.clearFilters' | translate }} ({{ filtrosActivos() }})
+        </button>
+      </div>
+    }
+
+    <!--
+      ⚠️ El tope se EXPLICA, no se sube solo: filtrar no puede convertirse en
+      una descarga de la colección entera sin que nadie lo pida.
+    -->
+    @if (filtrandoSobreLoCargado()) {
+      <p class="field-hint">{{ 'reservations.filters.loadedOnly' | translate }}</p>
+    }
   </div>
 
   <!-- Loading State -->
@@ -39,12 +148,12 @@
       <i class="pi pi-spin pi-spinner"></i>
       <p>{{ 'common.loading' | translate }}</p>
     </div>
-  } @else if (filteredReservations.length === 0) {
+  } @else if (filteredReservations().length === 0) {
     <!-- Empty State. With a filter on, say so: the list defaults to
          "reserved", and "no reservations" would otherwise look like data loss. -->
     <div class="empty-state">
       <i class="pi pi-calendar"></i>
-      @if (hasActiveFilters) {
+      @if (hasActiveFilters()) {
         <p>{{ 'reservations.list.emptyFiltered' | translate }}</p>
         <button class="btn-secondary" type="button" (click)="clearFilters()">
           <i class="pi pi-filter-slash"></i>
@@ -61,7 +170,7 @@
   } @else {
     <!-- Reservation List -->
     <div class="reservation-list">
-      @for (reservation of filteredReservations; track reservation.id) {
+      @for (reservation of filteredReservations(); track reservation.id) {
         <div class="reservation-card" (click)="viewDetail(reservation)">
           <!-- Vehicle Info -->
           <div class="card-vehicle">
