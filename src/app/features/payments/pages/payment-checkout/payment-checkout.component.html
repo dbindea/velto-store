@@ -126,11 +126,28 @@
           </p>
         }
 
+        <!--
+          ⚠️ El rótulo cambia mientras se prepara: el formulario ya no viene con
+          la pantalla, se pide al pulsar, y eso tarda un instante. Un botón que
+          se apaga sin decir nada se lee como que no ha hecho nada.
+        -->
         <button class="btn-pay" type="button" [disabled]="paying()" (click)="pay()">
           @if (paying()) { <i class="pi pi-spin pi-spinner"></i> }
           @else { <i class="pi pi-credit-card"></i> }
-          {{ 'payments.checkout.payNow' | translate }}
+          {{ (paying() ? 'payments.checkout.preparing' : 'payments.checkout.payNow') | translate }}
         </button>
+
+        <!--
+          ⚠️ El fallo va DENTRO de la tarjeta, no en un aviso flotante: esta
+          pantalla se abre en el navegador embebido de WhatsApp y ahí una pila
+          de avisos abajo a la derecha es justo lo que no se mira.
+        -->
+        @if (payError()) {
+          <p class="pay-error">
+            <i class="pi pi-exclamation-triangle"></i>
+            {{ 'payments.checkout.payFailed' | translate }}
+          </p>
+        }
 
         <p class="secure-note">
           <i class="pi pi-lock"></i>

@@ -27,8 +27,21 @@ export interface RefundablePayment {
   /** Lo ya devuelto de este mismo cobro, si hubo devoluciones parciales. */
   refundedAmount?: number;
   redsys?: {
-    /** El pedido con el que Redsys reconoce la operación. Sin él no hay nada que devolver. */
+    /**
+     * El pedido que se está OFRECIENDO ahora mismo.
+     *
+     * ⚠️ **Desde que cada formulario entregado acuña uno nuevo, éste ya no es
+     * necesariamente el que pagó**: para devolver hay que usar `chargedOrder`.
+     * Se conserva como respaldo de las filas anteriores a ese cambio, donde sí
+     * coinciden porque nada lo rotaba después de `paid`.
+     */
     order?: string;
+    /**
+     * El pedido que el banco AUTORIZÓ. Es contra éste contra el que se
+     * devuelve: devolver contra uno que no autorizó no devuelve nada, y el
+     * rechazo se lee como un problema del certificado o del comercio.
+     */
+    chargedOrder?: string;
     /** El código de autorización que dio el banco al cobrar. */
     authorizationCode?: string;
     responseCode?: string;

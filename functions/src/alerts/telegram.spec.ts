@@ -12,6 +12,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   mensajeCobro,
+  mensajeCobroDuplicado,
   mensajeCobroHuerfano,
   mensajeContacto,
   mensajeContratoFirmado,
@@ -466,5 +467,48 @@ describe('mensajeContacto — la consulta del formulario de la web', () => {
 
   it('sin nombre no deja un hueco', () => {
     expect(mensajeContacto({ ...base, nombre: '  ' })).toContain('<b>sin nombre</b>');
+  });
+});
+
+/**
+ * El segundo cargo sobre una fila ya saldada.
+ *
+ * ⚠️ El caso que importa es el **control** contra `mensajeCobroHuerfano`: aquel
+ * afirma que no hay ningún cobro con ese pedido, y aquí sí lo hay. Un aviso que
+ * manda a buscar donde no es cuesta más que no avisar.
+ */
+describe('mensajeCobroDuplicado', () => {
+  it('dice que el pago ya estaba saldado y que el dinero está en el banco', () => {
+    const m = mensajeCobroDuplicado({
+      pedido: '0002BBBB',
+      paymentId: 'pay123',
+      importe: 50,
+      autorizacion: '944976'
+    });
+    expect(m).toContain('0002BBBB');
+    expect(m).toContain('944976');
+    expect(m).toMatch(/50,00/);
+    expect(m).toMatch(/dos veces/i);
+  });
+
+  it('NO dice que no haya cobro con ese pedido — el control contra el huérfano', () => {
+    const duplicado = mensajeCobroDuplicado({ pedido: '0002BBBB', paymentId: 'pay123' });
+    const huerfano = mensajeCobroHuerfano({ pedido: '0002BBBB' });
+    expect(huerfano).toMatch(/no hay ningún cobro/i);
+    expect(duplicado).not.toMatch(/no hay ningún cobro/i);
+  });
+
+  it('lleva el enlace a la ficha cuando hay dominio', () => {
+    const m = mensajeCobroDuplicado(
+      { pedido: '0002BBBB', paymentId: 'pay123' },
+      'https://store.veltorent.com/'
+    );
+    expect(m).toContain('https://store.veltorent.com/payments/pay123');
+  });
+
+  it('sin importe en el aviso NO escribe 0,00 €', () => {
+    const m = mensajeCobroDuplicado({ pedido: '0002BBBB', paymentId: 'pay123' });
+    expect(m).not.toMatch(/0,00/);
+    expect(m).toMatch(/sin importe en el aviso/i);
   });
 });

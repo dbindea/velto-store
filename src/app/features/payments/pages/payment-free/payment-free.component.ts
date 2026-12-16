@@ -24,11 +24,15 @@ interface FormState {
 interface CreatedPayment {
   paymentId: string;
   internalReference: string;
-  redsys?: {
-    paymentUrl?: string;
-    formData?: { [k: string]: string };
-    order?: string;
-  };
+  /**
+   * El cobro es de tarjeta, así que se puede abrir la pasarela.
+   *
+   * ⚠️ **Es un booleano y no el formulario guardado**, que es lo que había.
+   * Cachearlo obligaba a pedirlo al crear el cobro, y cada formulario entregado
+   * acuña un pedido en la pasarela: uno por cada cobro creado, lo usara alguien
+   * o no. Ahora el formulario se pide al pulsar.
+   */
+  conTarjeta: boolean;
 }
 
 /**
@@ -108,23 +112,20 @@ export class PaymentFreeComponent {
         notes: this.form.notes || undefined
       });
 
-      let redsys: CreatedPayment['redsys'];
-      if (this.form.method === 'redsys') {
-        try {
-          const response: RedsysLinkResponse = await this.redsysService.createRedsysPaymentLink(id);
-          redsys = {
-            paymentUrl: response.paymentUrl,
-            formData: response.formData,
-            order: response.reference
-          };
-        } catch (err: any) {
-          this.error.set(err?.message || 'Redsys no disponible');
-        }
-      }
+      /**
+       * ⚠️ **El formulario ya NO se pide aquí.**
+       *
+       * Cada formulario entregado acuña un pedido en la pasarela, así que
+       * pedirlo al crear el cobro quemaba uno que a lo mejor nadie iba a usar
+       * —y, con la reutilización que había antes, ése era el que luego chocaba
+       * con `SIS0051`—. Se pide al pulsar «Pagar con tarjeta», que es lo que ya
+       * hacían la ficha del pago y la de la reserva: esta pantalla era la
+       * excepción.
+       */
       this.created.set({
         paymentId: id,
         internalReference: id.slice(0, 8).toUpperCase(),
-        redsys
+        conTarjeta: this.form.method === 'redsys'
       });
     } catch (err: any) {
       this.error.set(err?.message || 'Error');
@@ -133,11 +134,32 @@ export class PaymentFreeComponent {
     }
   }
 
-  /** Abre la pasarela. El POST y su porqué viven en el servicio. */
-  openRedsys(): void {
-    const r = this.created()?.redsys;
-    if (!r?.paymentUrl || !r.formData) return;
-    this.redsysService.openGateway({ paymentUrl: r.paymentUrl, formData: r.formData, reference: r.order || '' });
+  /** Mientras se pide el formulario, para que el botón no se pueda pulsar dos veces. */
+  readonly abriendoRedsys = signal(false);
+
+  /**
+   * Pide el formulario y abre la pasarela. El POST y su porqué viven en el
+   * servicio.
+   *
+   * ⚠️ **Se pide AQUÍ, al pulsar.** Ver la nota de `submit()`: un formulario
+   * pedido por adelantado es un pedido acuñado que puede no usarse nunca.
+   */
+  async openRedsys(): Promise<void> {
+    const id = this.created()?.paymentId;
+    if (!id || this.abriendoRedsys()) return;
+    this.abriendoRedsys.set(true);
+    try {
+      const response: RedsysLinkResponse = await this.redsysService.createRedsysPaymentLink(id);
+      this.redsysService.openGateway({
+        paymentUrl: response.paymentUrl,
+        formData: response.formData,
+        reference: response.reference
+      });
+    } catch (err: any) {
+      this.error.set(err?.message || 'Redsys no disponible');
+    } finally {
+      this.abriendoRedsys.set(false);
+    }
   }
 
   /**

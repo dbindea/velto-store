@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newOrder, resolveOrder, signRedsysParameters, signaturesMatch } from './redsys';
+import { newOrder, signRedsysParameters, signaturesMatch } from './redsys';
 
 /**
  * Frozen test vector.
@@ -62,30 +62,20 @@ describe('signaturesMatch', () => {
 });
 
 /**
- * El pedido con el que se cobra.
+ * ⚠️ **Aquí vivía `describe('resolveOrder')`, y lo que protegía ya no se
+ * decide aquí.**
  *
- * Estos tests existen porque el 4 de septiembre de 2026 se perdió un cobro
- * real: cada consulta de la pantalla pública regeneraba el pedido, y el aviso
- * de Redsys llegó con uno que el documento ya no guardaba.
+ * Aquella función reutilizaba el pedido mientras no hubiera llegado un aviso
+ * del banco, para que el aviso encontrara su pago (F-32, 4 de septiembre de
+ * 2026). Lo que sostiene eso hoy es `redsys.issuedOrders` y la búsqueda
+ * `array-contains` del webhook, que cubre además el caso que aquello no cubría.
+ *
+ * Y lo que hacía de MÁS era el fallo: hay desenlaces que consumen el pedido en
+ * la pasarela sin notificar nunca —un fallo de 3-D Secure, un abandono—, así
+ * que el centinela se quedaba vacío, se volvía a firmar el mismo pedido y
+ * Redsys lo rechazaba con `SIS0051`. Cada reintento, siempre. Hoy cada
+ * formulario entregado lleva un pedido recién acuñado.
  */
-describe('resolveOrder', () => {
-  it('reutiliza el pedido mientras nadie haya intentado pagar con él', () => {
-    expect(resolveOrder({ order: '93247C7C67BC' })).toBe('93247C7C67BC');
-  });
-
-  it('emite uno nuevo si ya llegó un aviso para el anterior', () => {
-    // Redsys rechaza un pedido ya procesado con SIS0051.
-    const order = resolveOrder({ order: '93247C7C67BC', responseCode: '0190' });
-    expect(order).not.toBe('93247C7C67BC');
-    expect(order).toMatch(/^\d{4}[0-9A-F]{8}$/);
-  });
-
-  it('emite uno nuevo cuando el pago no tiene ninguno', () => {
-    expect(resolveOrder(undefined)).toMatch(/^\d{4}[0-9A-F]{8}$/);
-    expect(resolveOrder({})).toMatch(/^\d{4}[0-9A-F]{8}$/);
-  });
-});
-
 describe('newOrder', () => {
   it('cumple el formato de la pasarela: 12 caracteres, los 4 primeros numéricos', () => {
     for (let i = 0; i < 50; i++) {
@@ -95,8 +85,14 @@ describe('newOrder', () => {
     }
   });
 
+  /**
+   * ⚠️ **Esta comprobación SUBE DE CATEGORÍA con la rotación.** Mientras un
+   * pago tenía un pedido para toda su vida, una colisión era una curiosidad
+   * estadística; con uno por pulsación, una colisión es un `SIS0051` en la cara
+   * del cliente. De ahí que la muestra pase de 200 a 2.000.
+   */
   it('no repite', () => {
-    const orders = new Set(Array.from({ length: 200 }, () => newOrder()));
-    expect(orders.size).toBe(200);
+    const orders = new Set(Array.from({ length: 2000 }, () => newOrder()));
+    expect(orders.size).toBe(2000);
   });
 });

@@ -55,6 +55,16 @@ export class PaymentCheckoutComponent implements OnInit {
   readonly errored = signal(false);
   readonly view = signal<CheckoutView | null>(null);
   readonly paying = signal(false);
+  /**
+   * Falló al preparar el pago.
+   *
+   * ⚠️ **No se usa `NotificationService` aquí, y es deliberado.** Esta pantalla
+   * la abre un cliente desde el enlace de su WhatsApp, a menudo en el navegador
+   * embebido de la aplicación: un aviso flotante abajo a la derecha que se
+   * retira solo es justo lo que no se ve en ese sitio. El mensaje va dentro de
+   * la tarjeta, donde está mirando.
+   */
+  readonly payError = signal(false);
 
   private paymentId = '';
 
@@ -68,14 +78,29 @@ export class PaymentCheckoutComponent implements OnInit {
     void this.load();
   }
 
+  private checkout(emitirFormulario: boolean) {
+    return httpsCallable<
+      { paymentId: string; emitirFormulario: boolean },
+      CheckoutView
+    >(this.functions, 'getPaymentCheckout')({
+      paymentId: this.paymentId,
+      emitirFormulario
+    });
+  }
+
+  /**
+   * Consulta el estado. **Sin pedir formulario.**
+   *
+   * ⚠️ **Y eso es la mitad del arreglo del «pedido repetido».** Cada entrega de
+   * formulario acuña un pedido nuevo en la pasarela; pidiéndolo al cargar, cada
+   * apertura de la pantalla y cada pulsación de «Ya he pagado, actualizar» —el
+   * botón que el cliente más usa— quemaba uno y además escribía en el
+   * documento. Ahora consultar es solo consultar.
+   */
   private async load(): Promise<void> {
     this.loading.set(true);
     try {
-      const fn = httpsCallable<{ paymentId: string }, CheckoutView>(
-        this.functions,
-        'getPaymentCheckout'
-      );
-      const result = await fn({ paymentId: this.paymentId });
+      const result = await this.checkout(false);
       this.view.set(result.data);
       this.errored.set(false);
     } catch {
@@ -88,14 +113,31 @@ export class PaymentCheckoutComponent implements OnInit {
   }
 
   /**
-   * Abre la pasarela. El POST vive en el servicio, compartido con el backoffice
-   * para que el fallo del GET no pueda volver por un lado y no por el otro.
+   * Pide el formulario y abre la pasarela. El POST vive en el servicio,
+   * compartido con el backoffice para que el fallo del GET no pueda volver por
+   * un lado y no por el otro.
+   *
+   * ⚠️ **El formulario se pide AQUÍ, no al cargar**, y es lo que convierte
+   * «cada vistazo acuña un pedido» en «cada intento de pago acuña el suyo».
+   * Converge además con lo que el backoffice ya hacía: allí el enlace se pide
+   * al pulsar. Esta pantalla era la única excepción.
+   *
+   * ⚠️ **Y la respuesta se vuelca en la vista antes de abrir nada.** Si el
+   * webhook ha aterrizado entre medias, el estado llega `paid` y la pantalla
+   * pasa sola a «Pago recibido» en vez de mandar al cliente a pagar algo que ya
+   * pagó.
    */
-  pay(): void {
-    const v = this.view();
-    if (!v?.paymentUrl || !v.formData || this.paying()) return;
+  async pay(): Promise<void> {
+    if (this.paying()) return;
     this.paying.set(true);
     try {
+      const result = await this.checkout(true);
+      this.view.set(result.data);
+      const v = result.data;
+      if (v.state !== 'pending' || !v.paymentUrl || !v.formData) {
+        this.paying.set(false);
+        return;
+      }
       /*
        * ⚠️ **En la MISMA pestaña, al revés que en el backoffice.**
        * `Ds_Merchant_UrlOK` ya devuelve al cliente a esta pantalla; abriendo
@@ -112,7 +154,22 @@ export class PaymentCheckoutComponent implements OnInit {
         },
         { nuevaPestana: false }
       );
-    } finally {
+      /**
+       * ⚠️ **`paying` se queda PUESTO en el camino bueno**, y no es un olvido:
+       * `openGateway` publica un formulario en esta misma pestaña, así que la
+       * navegación ya está en marcha. Apagarlo aquí devolvería el botón a su
+       * estado normal durante el parpadeo previo a la pasarela, e invitaría a
+       * un segundo clic — que ahora acuñaría un segundo pedido.
+       */
+    } catch {
+      /**
+       * ⚠️ **Un fallo al pedir el formulario se DICE.** Antes no podía fallar
+       * —el formulario venía con la pantalla—, y ahora sí: un cobro que entre
+       * medias se pagó, se anuló o se cubrió por otra vía responde con su
+       * motivo. Callarlo dejaría al cliente pulsando «Pagar» sin que pase nada,
+       * que es exactamente lo que este cambio viene a quitar.
+       */
+      this.payError.set(true);
       this.paying.set(false);
     }
   }

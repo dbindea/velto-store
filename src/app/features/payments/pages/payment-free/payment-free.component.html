@@ -133,10 +133,21 @@
         <p class="ref">Ref: {{ created()!.internalReference }}</p>
       </div>
 
-      @if (created()!.redsys?.paymentUrl) {
+      <!--
+        ⚠️ La condición es «el cobro es de tarjeta», no «ya tengo el
+        formulario»: el formulario se pide al pulsar, para no acuñar un pedido
+        en la pasarela por cada cobro creado.
+      -->
+      @if (created()!.conTarjeta) {
         <div class="redsys-actions">
-          <button class="btn btn-primary" type="button" (click)="openRedsys()">
-            <i class="pi pi-external-link"></i>
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="abriendoRedsys()"
+            (click)="openRedsys()"
+          >
+            @if (abriendoRedsys()) { <i class="pi pi-spin pi-spinner"></i> }
+            @else { <i class="pi pi-external-link"></i> }
             {{ 'payments.free.openRedsys' | translate }}
           </button>
         </div>

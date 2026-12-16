@@ -17,7 +17,7 @@ import { Functions, httpsCallable } from '@angular/fire/functions';
 import { Observable, from } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Payment } from '@shared/models/payment.model';
-import { Firestore, doc, getDoc, updateDoc } from '@angular/fire/firestore';
+import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 
 export interface RedsysLinkResponse {
   paymentUrl?: string;
@@ -160,18 +160,20 @@ export class RedsysPaymentService {
   }
 
   /**
-   * Update the payment with the Redsys form data received from the Cloud Function.
-   * The Cloud Function will also write its own metadata, but we store the
-   * paymentUrl locally so the UI can show "open payment".
+   * ⚠️ **Aquí vivía `attachPaymentUrl()`, y se ha borrado.** No lo llamaba
+   * nadie —comprobado con grep sobre `src/` y `functions/`—, y tenía tres
+   * defectos que conviene dejar escritos para que no vuelva:
+   *
+   * 1. Escribía `'redsys.order'` **desde el frontend**, y ese campo es hoy la
+   *    autoridad del backend: lo acuña `prepareRedsysCheckout` dentro de una
+   *    transacción, junto a `issuedOrders`, y pisarlo por fuera es cómo se
+   *    pierde un cobro.
+   * 2. Su `order` era opcional, así que un `undefined` ahí daba
+   *    `Cannot use 'undefined' as a Firestore value`.
+   * 3. Escribía `status: 'pending'` a ciegas — el mismo despago que
+   *    `estadoAlEmitirFormulario()` vino a cerrar en el backend.
+   *
+   * Lo que la pantalla necesita saber se lo dice la function al pedir el
+   * formulario; no hace falta copiarlo en el documento.
    */
-  async attachPaymentUrl(paymentId: string, paymentUrl: string, order?: string): Promise<void> {
-    const docRef = doc(this.firestore, `payments/${paymentId}`);
-    await updateDoc(docRef, {
-      'redsys.paymentUrl': paymentUrl,
-      'redsys.order': order,
-      'redsys.notifiedAt': null,
-      status: 'pending',
-      updatedAt: { seconds: Date.now() / 1000 }
-    });
-  }
 }

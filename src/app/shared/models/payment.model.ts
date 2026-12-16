@@ -171,7 +171,38 @@ export interface Payment {
   refundedAmount?: number;
 
   redsys?: {
+    /**
+     * El pedido que se está OFRECIENDO ahora mismo.
+     *
+     * ⚠️ **Rota con cada formulario entregado, así que no es necesariamente el
+     * que pagó.** Antes se reutilizaba mientras no llegara un aviso del banco,
+     * y ese centinela era falso: hay desenlaces que consumen el pedido en la
+     * pasarela sin notificar nunca —un fallo de 3-D Secure, un abandono—, y
+     * entonces el reintento chocaba con `SIS0051` para siempre.
+     */
     order?: string;
+    /**
+     * Todos los pedidos emitidos para este pago.
+     *
+     * ⚠️ **Llevaba desde septiembre de 2026 escribiéndose en Firestore sin
+     * estar declarado aquí**, que es el mismo patrón que dejó
+     * `contractInfo.emailedAt` sin lector durante tres meses: la forma del
+     * documento se decide en dos repositorios que no comparten módulo.
+     *
+     * Es lo que permite que el webhook encuentre el pago cuando el aviso llega
+     * con un pedido que ya no es el vigente (F-32).
+     */
+    issuedOrders?: string[];
+    /**
+     * El pedido que el banco AUTORIZÓ. Es contra éste contra el que se
+     * devuelve.
+     *
+     * ⚠️ **Aditivo**: una fila cobrada antes de la rotación no lo lleva, y para
+     * ella el vigente ES el que pagó. No se migra nada.
+     */
+    chargedOrder?: string;
+    /** Todos los pedidos que llegaron a cobrarse. Normalmente uno. */
+    chargedOrders?: string[];
     merchantCode?: string;
     terminal?: string;
     transactionType?: string;

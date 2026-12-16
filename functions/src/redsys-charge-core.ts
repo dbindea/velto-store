@@ -14,6 +14,9 @@ export interface ChargeablePayment {
   status?: string;
 }
 
+/** Por qué no se puede emitir un formulario de cobro para este pago. */
+export type ProblemaParaCobrar = 'paid' | 'cancelled' | 'nothing-due';
+
 function roundMoney(value: number): number {
   return Math.round((Number(value) || 0) * 100) / 100;
 }
@@ -116,4 +119,85 @@ export function eurosDeDsAmount(
 ): number | null {
   const n = Number(dsAmountCents);
   return Number.isFinite(n) && n > 0 ? roundMoney(n / 100) : null;
+}
+
+/**
+ * ¿Se puede entregar un formulario de cobro para este pago? `null` es que sí.
+ *
+ * ⚠️ **Es la única autoridad, y la preguntan DOS capas**: `getPaymentCheckout`
+ * para decidir qué enseñarle al cliente, y la transacción de emisión para
+ * decidir si escribe. Copiar la condición en la pantalla habría creado una
+ * segunda autoridad sobre cuándo se puede cobrar — la misma razón por la que
+ * los guards del workflow viven en un solo sitio.
+ *
+ * ⚠️ **El ORDEN importa.** Una fila cerrada tiene que contestar `'paid'` y no
+ * `'nothing-due'`: al cliente se le enseña «Pago recibido», que es la verdad y
+ * lo que espera ver, en vez de «Pago no disponible», que se lee como una
+ * avería. Son el mismo hecho contado de dos maneras y solo una sirve.
+ */
+export function problemaParaCobrar(payment: ChargeablePayment): ProblemaParaCobrar | null {
+  if (payment.status === 'cancelled') return 'cancelled';
+  if (payment.status === 'paid') return 'paid';
+  if (outstandingAmount(payment) <= 0) return 'nothing-due';
+  return null;
+}
+
+/**
+ * Qué estado dejar al entregar un formulario. `null` es «no toques el estado».
+ *
+ * ⚠️ **Sustituye a un ternario que podía DESPAGAR un cobro.** Escribía
+ * `status: 'pending'` desde cualquier estado que no lo fuera ya — incluido
+ * `paid`, con el dinero en el banco, y `partial`, que perdía la marca de que
+ * algo había entrado. La ventana era estrecha y se abría de par en par con
+ * cualquiera que reconsultara en bucle.
+ *
+ * Los tres casos, dichos a propósito porque el ternario los trataba igual:
+ *
+ * - **`failed` → `pending`**: es el único ascenso que se conserva, y tiene
+ *   motivo. Una fila que el cliente todavía puede pagar no puede leerse como
+ *   muerta en la lista de Pagos.
+ * - **`pending` → `null`**: ya está donde tiene que estar; escribirlo era
+ *   justo lo que abría la carrera contra el webhook.
+ * - **ausente, `paid`, `partial`, `refunded` → `null`.** ⚠️ Ausente **también**:
+ *   el ternario lo normalizaba a `pending` de rebote, y esa red se quita a
+ *   propósito. Un documento sin `status` es un documento roto, y escribirle un
+ *   estado creíble desde aquí lo esconde en vez de enseñarlo.
+ */
+export function estadoAlEmitirFormulario(estadoActual: string | undefined): 'pending' | null {
+  return estadoActual === 'failed' ? 'pending' : null;
+}
+
+/**
+ * ¿Este aviso corresponde a un cobro que YA está asentado en esta fila?
+ *
+ * ⚠️ **Es lo que distingue un reenvío de Redsys de un SEGUNDO cargo real.** Son
+ * dos cosas muy distintas y el webhook las trataba igual: con la fila en `paid`
+ * salía por un `return` mudo, así que un segundo cargo aprobado —posible desde
+ * que cada pulsación entrega un pedido propio— desaparecía sin dejar rastro ni
+ * sonar. Es el mismo agujero que `redsysOrphanNotifications` vino a tapar por
+ * la otra puerta.
+ *
+ * ⚠️ **El respaldo no es defensivo: es la regla de los campos aditivos.** Las
+ * filas ya pagadas antes de este cambio no llevan `chargedOrders` y **no se
+ * migran**. Para ellas el pedido que pagó ES el vigente, porque nada lo rotaba
+ * después de `paid`. Sin este respaldo, el primer reenvío de Redsys sobre una
+ * fila antigua dispararía una alarma falsa de cobro duplicado — y así es como
+ * se deja de leer las alarmas.
+ */
+export function cobroYaAplicado(
+  redsys:
+    | {
+        order?: string;
+        chargedOrders?: string[];
+        rawNotification?: { Ds_Order?: string } | null;
+      }
+    | undefined
+    | null,
+  order: string
+): boolean {
+  if (!redsys || !order) return false;
+  if (Array.isArray(redsys.chargedOrders) && redsys.chargedOrders.length) {
+    return redsys.chargedOrders.includes(order);
+  }
+  return order === redsys.order || order === redsys.rawNotification?.Ds_Order;
 }

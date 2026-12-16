@@ -234,10 +234,21 @@ Lo que cada una demuestra, que es lo que no se ve en la tabla:
   cobro se queda `Pendiente` y pagable — comprobado: ni un aviso en el webhook y
   la ficha sin cambiar. Lo que sí notifica es la **cancelación** (SIS9915), y
   ahí el cobro pasa a `Fallido`. Son dos pruebas, no una.
-- **La 4 es la que protege de `SIS0051`.** El pedido es **distinto** del
-  quemado: `resolveOrder()` emite uno nuevo en cuanto el anterior recibió aviso,
-  porque la pasarela rechaza un pedido ya procesado. Si reutilizara, el
-  reintento tras una denegación fallaría siempre.
+- **La 4 parecía proteger de `SIS0051` y estaba MAL ATRIBUIDA.** Aquí ponía que
+  el pedido nuevo salía porque `resolveOrder()` lo emitía «en cuanto el anterior
+  recibió aviso». Salió nuevo, sí, pero porque la **cancelación** de la
+  operación 3 notificó — no la denegación. El caso de verdad peligroso es el de
+  la viñeta de arriba: **un fallo de 3DS consume el pedido y no notifica**, así
+  que el centinela se quedaba vacío, se volvía a firmar el mismo pedido y la
+  pasarela lo rechazaba con `SIS0051` **en cada reintento, para siempre**. Lo
+  reportó Dorel el 16 de diciembre de 2026 y `resolveOrder()` se retiró: hoy se
+  acuña un pedido por cada formulario entregado, y quien sostiene que el aviso
+  encuentre su pago es `redsys.issuedOrders`.
+  ⚠️ **Y estas dos viñetas llevaban desde el 9 de noviembre una al lado de la
+  otra describiendo el fallo sin que nadie las juntara.** La de arriba mide que
+  3DS no notifica; ésta daba por bueno que el aviso era el centinela. La
+  lección: una medición que contradice un mecanismo no se archiva al lado del
+  mecanismo — se lleva a él.
 - **La 5 y la 6 se leen con OTRA regla.** `0900` es devolución aceptada; con la
   regla del cobro (`0000`–`0099`) parecerían un error, y lo que sigue a un error
   es reintentar: dinero fuera dos veces. Y la parcial **no cambia el estado**:
@@ -418,10 +429,12 @@ y lo que importa es dónde cae: fuera del rango de aceptado.
 
 ⚠️ **Y ese cobro de 50 € se queda con el pedido QUEMADO.** `279531F8CF61` ya
 recibió aviso, así que un reintento desde el mismo enlace tiene que emitir uno
-nuevo o la pasarela contesta `SIS0051`: es exactamente la operación 4 del § 3
-bis, y lo hace `resolveOrder()` sin que nadie intervenga. Si se quiere dejar la
-lista limpia, lo que corresponde es **cancelar** ese cobro —no entró dinero, así
-que aquí sí se puede— y no corregir el importe.
+nuevo o la pasarela contesta `SIS0051`. **Desde el 16 de diciembre de 2026 eso
+pasa siempre y sin depender del aviso**: cada formulario entregado lleva un
+pedido recién acuñado, que es lo que cierra el caso que `resolveOrder()` dejaba
+abierto —el desenlace que consume el pedido sin notificar—. Si se quiere dejar
+la lista limpia, lo que corresponde es **cancelar** ese cobro —no entró dinero,
+así que aquí sí se puede— y no corregir el importe.
 
 Sigue sin probar, y solo lo prueba un cargo de verdad: que una autorización
 `0000`–`0099` entre y deje el cobro en `paid`, el aviso de Telegram de cobro

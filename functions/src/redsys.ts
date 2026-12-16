@@ -53,9 +53,12 @@ import { paymentConceptI18nKey, paymentConceptText } from './payment-concept';
 import {
   appliedPaidAmount,
   chargeAccepted,
+  cobroYaAplicado,
+  estadoAlEmitirFormulario,
   eurosDeDsAmount,
   isRefundNotification,
-  outstandingAmount
+  outstandingAmount,
+  problemaParaCobrar
 } from './redsys-charge-core';
 import { createCipheriv, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 
@@ -113,23 +116,35 @@ export function newOrder(): string {
 }
 
 /**
- * Qué pedido usar para cobrar este pago: el que ya tenía o uno nuevo.
+ * ⚠️ **Aquí vivía `resolveOrder()`, y era la causa del «pedido repetido».**
  *
- * Aparte para poder probarla, porque es la decisión que costó un cobro.
+ * Decidía si reutilizar el pedido mirando `redsys.responseCode`, o sea **si
+ * había llegado un aviso del banco**. Y ese centinela es falso: Redsys consume
+ * el pedido en cuanto acepta el formulario de `realizarPago`, y hay desenlaces
+ * que lo consumen y **no notifican nunca** — un fallo de autenticación 3-D
+ * Secure no llega a autorización (medido el 9 de noviembre de 2026 y escrito en
+ * `docs/tpv-bbva.md` § 3 bis: «ni un aviso en el webhook y la ficha sin
+ * cambiar»), y lo mismo pasa si el cliente abandona la pasarela o si caduca la
+ * sesión.
+ *
+ * En esos casos `responseCode` se quedaba vacío, se volvía a firmar el **mismo**
+ * pedido y la pasarela lo rechazaba con `SIS0051`. **Cada reintento, siempre.**
+ * Y no se veía en ningún log: el rechazo lo da la pasarela antes de crear la
+ * operación, así que no hay aviso al webhook ni línea nuestra — todo el síntoma
+ * vive en la pantalla del banco.
+ *
+ * La regla a partir de aquí: **un pedido nuevo por cada formulario entregado.**
+ * Lo que sostiene F-32 —que el aviso encuentre su pago— no es conservar el
+ * pedido, es `redsys.issuedOrders` y la búsqueda `array-contains` del webhook.
+ *
+ * ⚠️ Y por eso `redsys.order` y `redsys.chargedOrder` son campos distintos:
+ * aquél es **lo que se está ofreciendo** y rota libremente; éste, **lo que el
+ * banco autorizó**, y es el que leen las devoluciones.
  */
-export function resolveOrder(redsys: { order?: string; responseCode?: string } | undefined): string {
-  const previous = redsys?.order;
-  const alreadyUsed = !!redsys?.responseCode;
-  return previous && !alreadyUsed ? previous : newOrder();
-}
-
 async function prepareRedsysCheckout(
-  paymentSnap: FirebaseFirestore.DocumentSnapshot,
+  ref: FirebaseFirestore.DocumentReference,
   secret: string
-): Promise<CreateRedsysLinkResponse> {
-  const payment = paymentSnap.data() as any;
-  const estadoActual = payment?.status;
-
+): Promise<CreateRedsysLinkResponse & { payment: any }> {
   const MERCHANT_CODE = process.env.REDSYS_MERCHANT_CODE;
   const TERMINAL = process.env.REDSYS_TERMINAL;
   const ENVIRONMENT = process.env.REDSYS_ENVIRONMENT || 'test';
@@ -144,26 +159,79 @@ async function prepareRedsysCheckout(
   }
 
   /**
-   * El pedido con el que se va a pagar.
+   * El pedido se acuña **FUERA de la transacción**, y a propósito.
    *
-   * ⚠️ **No se genera uno nuevo en cada llamada.** Esta función la invoca
-   * también `getPaymentCheckout`, y esa pantalla es la que el cliente refresca
-   * para ver si su pago ya consta. Regenerando el pedido cada vez, el aviso de
-   * Redsys llegaba con el pedido con el que se pagó y el documento ya guardaba
-   * otro: el webhook no encontraba el pago y **el cobro se perdía**. Pasó con
-   * dinero real el 4 de septiembre de 2026 (pedido `93247C7C67BC` cobrado,
-   * documento con `5678997A390A`, «No payment found for order» en el log).
-   *
-   * Se reutiliza mientras **nadie haya intentado pagar con él**. Si ya llegó un
-   * aviso —típicamente una denegación, porque un pago aprobado deja el pago en
-   * `paid` y aquí no se llega—, hay que emitir uno nuevo: la pasarela rechaza
-   * un pedido ya procesado con SIS0051.
+   * Firestore reintenta una transacción que choca, y la vuelve a ejecutar
+   * entera: acuñándolo dentro, cada reintento quemaría un pedido más. Fuera se
+   * acuña una vez y el reintento reutiliza el mismo, que todavía no se ha
+   * entregado a nadie.
    */
-  const order = resolveOrder(payment.redsys);
+  const order = newOrder();
+
+  /**
+   * ⚠️ **La lectura, la comprobación y la escritura van en UNA transacción.**
+   *
+   * Antes se leía el pago fuera y se escribía después, y el comentario de aquí
+   * solo estrechaba la carrera en vez de cerrarla: se leía `pending`, el
+   * webhook escribía `paid` un instante más tarde y esta actualización lo
+   * devolvía a `pending` **con el dinero ya cobrado**. Releyendo dentro, esa
+   * escritura no llega a salir.
+   */
+  const payment = await firestore().runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    const p = snap.exists ? (snap.data() as any) : null;
+    if (!p) throw new HttpsError('not-found', 'Pago no encontrado');
+
+    /**
+     * ⚠️ **La guarda va aquí dentro y la decide un util puro**, que es el
+     * mismo que usa `getPaymentCheckout` para saber qué enseñar. Dos capas,
+     * una autoridad: la pantalla esconde el botón y esto se niega a escribir
+     * venga la llamada por donde venga.
+     */
+    const problema = problemaParaCobrar(p);
+    if (problema) {
+      const claves: Record<string, string> = {
+        paid: 'payments.errors.alreadyPaid',
+        cancelled: 'payments.errors.chargeCancelled',
+        'nothing-due': 'payments.errors.nothingDue'
+      };
+      throw new HttpsError('failed-precondition', claves[problema]);
+    }
+
+    const nuevoEstado = estadoAlEmitirFormulario(p.status);
+    tx.update(ref, {
+      // Lo que se está OFRECIENDO. Rota con cada formulario entregado.
+      'redsys.order': order,
+      // Todos los pedidos emitidos para este pago. El webhook busca aquí
+      // cuando el del aviso ya no es el vigente, que es lo que convierte una
+      // carrera en un cobro registrado y no en un cobro perdido (F-32).
+      'redsys.issuedOrders': admin.firestore.FieldValue.arrayUnion(order),
+      'redsys.merchantCode': MERCHANT_CODE,
+      'redsys.terminal': TERMINAL,
+      'redsys.transactionType': TRANSACTION_TYPE,
+      'redsys.paymentUrl':
+        ENVIRONMENT === 'live'
+          ? 'https://sis.redsys.es/sis/realizarPago'
+          : 'https://sis-t.redsys.es:25443/sis/realizarPago',
+      externalReference: order,
+      ...(nuevoEstado ? { status: nuevoEstado } : {}),
+      method: 'redsys',
+      source: 'redsys',
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+
+    return p;
+  });
+
   /**
    * ⚠️ **Lo PENDIENTE, no el total.** Ver `outstandingAmount`: con el total, un
    * concepto de 50 € del que ya se cobraron 20 € en efectivo generaba un enlace
    * de 50 € y el cliente pagaba 70 € por algo que valía 50.
+   *
+   * ⚠️ **Y sale del pago leído DENTRO de la transacción**, que es el mismo con
+   * el que `getPaymentCheckout` compone lo que enseña. Con dos lecturas
+   * distintas, la pantalla podía decir una cifra y el formulario llevar otra —
+   * y la que manda es la del formulario, porque es la que se carga.
    */
   const amount = Math.round(outstandingAmount(payment) * 100).toString();
 
@@ -183,7 +251,7 @@ async function prepareRedsysCheckout(
    * el cliente se queda en la pantalla de Redsys. Funciona, pero es peor.
    */
   const base = (process.env.VELTO_PUBLIC_BASE_URL || '').replace(/\/$/, '');
-  const returnUrl = base ? `${base}/pay/${paymentSnap.id}` : '';
+  const returnUrl = base ? `${base}/pay/${ref.id}` : '';
 
   const params: { [k: string]: string } = {
     Ds_Merchant_Amount: amount,
@@ -235,44 +303,8 @@ async function prepareRedsysCheckout(
   const dsMerchantParameters = Buffer.from(JSON.stringify(params)).toString('base64');
   const signature = signRedsysParameters(dsMerchantParameters, order, secret);
 
-  await paymentSnap.ref.update({
-    'redsys.order': order,
-    // Todos los pedidos que se han llegado a emitir para este pago. El webhook
-    // busca aquí cuando el pedido del aviso ya no es el vigente, que es lo que
-    // convierte una carrera entre pantallas en un cobro registrado y no en un
-    // cobro perdido. `arrayUnion` es idempotente: reutilizar el pedido no lo
-    // duplica.
-    'redsys.issuedOrders': admin.firestore.FieldValue.arrayUnion(order),
-    'redsys.merchantCode': MERCHANT_CODE,
-    'redsys.terminal': TERMINAL,
-    'redsys.transactionType': TRANSACTION_TYPE,
-    'redsys.paymentUrl': paymentUrl,
-    externalReference: order,
-    /**
-     * ⚠️ **El estado solo se escribe si de verdad cambia, y eso evita que una
-     * consulta pueda DESHACER un cobro.**
-     *
-     * Esta función la llama `getPaymentCheckout`, o sea la pantalla pública que
-     * el cliente refresca para ver si su pago ya consta. Escribiendo
-     * `status: 'pending'` siempre, había una carrera real: se lee el pago
-     * (`pending`), el webhook escribe `paid` un instante después, y esta
-     * actualización lo devuelve a `pending` **con el dinero ya cobrado**. La
-     * ventana es estrecha —hay que refrescar en esa décima— y se abriría de par
-     * en par el día que a alguien se le ocurriera reconsultar en bucle para que
-     * la pantalla se entere sola.
-     *
-     * Con la fila ya `pending` —el caso normal— no se escribe nada y la carrera
-     * desaparece. Se sigue escribiendo cuando el estado venía de otro sitio
-     * (`failed` tras una denegación, y se emite un pedido nuevo), que es el
-     * único caso en que el campo aporta algo.
-     */
-    ...(estadoActual === 'pending' ? {} : { status: 'pending' }),
-    method: 'redsys',
-    source: 'redsys',
-    updatedAt: admin.firestore.FieldValue.serverTimestamp()
-  });
-
   return {
+    payment,
     paymentUrl,
     formData: {
       Ds_SignatureVersion: 'HMAC_SHA256_V1',
@@ -300,13 +332,19 @@ export const createRedsysPaymentLink = onCall(
       throw new HttpsError('invalid-argument', 'paymentId es requerido');
     }
 
-    const db = firestore();
-    const paymentSnap = await db.collection('payments').doc(data.paymentId).get();
-    if (!paymentSnap.exists || !paymentSnap.data()) {
-      throw new HttpsError('not-found', 'Pago no encontrado');
-    }
-
-    return prepareRedsysCheckout(paymentSnap, REDSYS_SECRET_KEY.value());
+    /**
+     * ⚠️ **No se lee aquí: la transacción de dentro lo lee y lo comprueba.**
+     * Leyendo fuera habría dos lecturas del mismo documento y la de fuera
+     * podría estar vieja — y sobre todo, la guarda («no se emite formulario
+     * para un cobro ya pagado, anulado o sin nada pendiente») tiene que
+     * decidirse con el valor transaccional o no sirve de nada.
+     */
+    const ref = firestore().collection('payments').doc(data.paymentId);
+    const { payment: _p, ...checkout } = await prepareRedsysCheckout(
+      ref,
+      REDSYS_SECRET_KEY.value()
+    );
+    return checkout;
   }
 );
 
@@ -394,7 +432,7 @@ export const getPaymentCheckout = onCall(
     secrets: [REDSYS_SECRET_KEY]
   },
   async (request): Promise<PublicCheckoutResponse> => {
-    const data = request.data as { paymentId?: string };
+    const data = request.data as { paymentId?: string; emitirFormulario?: boolean };
     if (!data?.paymentId) {
       throw new HttpsError('invalid-argument', 'paymentId es requerido');
     }
@@ -434,7 +472,19 @@ export const getPaymentCheckout = onCall(
       isBookingSignal: Boolean(payment.bookingRequestId)
     };
 
-    if (payment.status === 'paid') {
+    /**
+     * ⚠️ **Lo decide `problemaParaCobrar()`, el mismo util que la transacción
+     * de emisión.** Antes había dos condiciones sueltas aquí —`status==='paid'`
+     * y `base.amount <= 0`— y la transacción no comprobaba nada: la pantalla
+     * sabía que no se podía cobrar y el backend escribía igual.
+     *
+     * ⚠️ Y el ORDEN importa, por eso vive en el util: una fila cerrada contesta
+     * `'paid'` y no `'nothing-due'`. Al cliente se le enseña «Pago recibido»,
+     * no «Pago no disponible».
+     */
+    const problema = problemaParaCobrar(payment);
+
+    if (problema === 'paid') {
       /**
        * ⚠️ **Cobrado se enseña lo PAGADO, no lo pendiente — que es cero.**
        * `outstandingAmount()` contesta lo que falta, y lo que falta en un pago
@@ -467,25 +517,43 @@ export const getPaymentCheckout = onCall(
      * Decisión de Dorel del 3 de octubre de 2026: «se debe poder reintentar
      * realizar el pago, claro que sí».
      *
-     * ⚠️ **Y no hay que tocar nada más para que funcione**, porque el resto ya
-     * lo contemplaba: `resolveOrder()` emite un pedido NUEVO en cuanto el
-     * anterior recibió aviso —si se reutilizara, la pasarela lo rechazaría con
-     * `SIS0051`—, y el webhook ya sabe que «una denegación de un pedido
-     * superado no marca el pago como fallido, porque el cliente pudo ser
-     * rechazado con una tarjeta y estar pagando con otra». Era esta pantalla la
-     * única pieza que daba la denegación por definitiva.
+     * ⚠️ **Y aquello decía que no hacía falta tocar nada más, lo cual era
+     * FALSO.** Confiaba en que `resolveOrder()` emitiera un pedido nuevo «en
+     * cuanto el anterior recibió aviso», y hay desenlaces que consumen el
+     * pedido **sin avisar jamás** —el fallo de 3-D Secure, el abandono—: ahí el
+     * reintento chocaba con `SIS0051` para siempre. Hoy cada formulario lleva
+     * un pedido recién acuñado.
      *
-     * ⚠️ **El tope es lo PENDIENTE, no el importe del concepto.** Con
-     * `payment.amount` un cobro de 50 € con 20 € ya entrados en efectivo
-     * volvería a ofrecer 50. `base.amount` ya es `outstandingAmount()`, así que
-     * esto cierra además el caso de un pago cubierto por otra vía al que le
-     * quedaba el estado sin actualizar: sin nada que cobrar, no hay formulario.
+     * ⚠️ **El tope es lo PENDIENTE, no el importe del concepto**, y lo decide
+     * `problemaParaCobrar()` con `outstandingAmount()`: un cobro de 50 € con
+     * 20 € ya entrados en efectivo no puede volver a ofrecer 50.
      */
-    if (base.amount <= 0) {
+    if (problema) {
       return { ...base, state: 'unavailable' };
     }
 
-    const checkout = await prepareRedsysCheckout(paymentSnap, REDSYS_SECRET_KEY.value());
+    /**
+     * ⚠️ **Solo se entrega formulario si lo piden, y el DEFECTO es entregarlo.**
+     *
+     * Esa polaridad es deliberada y es lo que hace el cambio compatible hacia
+     * atrás: un bundle ya cargado en el móvil de quien abrió el enlace ayer
+     * llama sin la bandera, y tiene que seguir recibiendo su formulario — si
+     * no, se encontraría un botón muerto con la tarjeta en la mano, en un
+     * enlace de WhatsApp que se abre una vez. El frontend nuevo manda
+     * `emitirFormulario: false` al cargar y `true` al pulsar «Pagar».
+     *
+     * Lo que se gana: consultar el estado deja de acuñar un pedido y deja de
+     * escribir en el documento. Antes, cada carga y cada pulsación de «Ya he
+     * pagado, actualizar» —el botón que el cliente más usa— quemaba uno.
+     */
+    if (data.emitirFormulario === false) {
+      return { ...base, state: 'pending' };
+    }
+
+    const { payment: _p, ...checkout } = await prepareRedsysCheckout(
+      paymentSnap.ref,
+      REDSYS_SECRET_KEY.value()
+    );
     return {
       ...base,
       state: 'pending',
@@ -649,8 +717,76 @@ export const redsysNotificationWebhook = onRequest(
     const paymentDoc = snap.docs[0];
     const payment = paymentDoc.data() as any;
 
+    /**
+     * Fila ya saldada. Hay DOS cosas aquí y antes se trataban igual.
+     *
+     * ⚠️ **Un reenvío de Redsys se confirma y se sale** —la pasarela reintenta
+     * si no se le contesta—, y eso es lo que este `return` hacía bien.
+     *
+     * ⚠️ **Pero un aviso con un pedido DISTINTO del que pagó es un SEGUNDO
+     * CARGO REAL**, y salía por aquí sin dejar rastro ni sonar: dinero en la
+     * tarjeta del cliente y nada en la aplicación que lo contara. Es el mismo
+     * agujero que `redsysOrphanNotifications` vino a tapar por la otra puerta,
+     * y desde que cada pulsación entrega un pedido propio deja de ser teórico:
+     * basta con el enlace abierto en dos pestañas. **Un pedido entregado no se
+     * puede retirar de Redsys**, así que esto no se puede prevenir — solo
+     * registrar.
+     *
+     * ⚠️ **No se contabiliza, y es deliberado.** Sumarlo dejaría
+     * `paidAmount > amount` en una fila cuyo camino de devolución solo sabe
+     * apuntar a UN pedido: media solución con una cifra que la aplicación no
+     * puede accionar. Se guarda entero, se avisa, y lo decide una persona.
+     */
     if (payment.status === 'paid') {
-      // Already processed (Redsys sometimes re-sends).
+      const yaAplicado = cobroYaAplicado(payment.redsys, order);
+      const esCobroAprobado = !isRefundNotification(parsed) && chargeAccepted(parsed.Ds_Response);
+
+      if (!yaAplicado && esCobroAprobado) {
+        console.error('Segundo cobro aprobado sobre una fila ya saldada', {
+          order,
+          paymentId: paymentDoc.id
+        });
+        try {
+          await db
+            .collection('redsysOrphanNotifications')
+            .doc(order)
+            .set({
+              order,
+              paymentId: paymentDoc.id,
+              motivo: 'cobro-duplicado',
+              responseCode: parsed.Ds_Response || '',
+              authorizationCode: parsed.Ds_AuthorisationCode || '',
+              amount: parsed.Ds_Amount || '',
+              currency: parsed.Ds_Currency || '',
+              raw: parsed,
+              receivedAt: admin.firestore.FieldValue.serverTimestamp()
+            });
+        } catch (err) {
+          console.error('No se pudo registrar el cobro duplicado', err);
+        }
+        try {
+          const { mensajeCobroDuplicado, avisarPorTelegram } = await import('./alerts/telegram');
+          const importe = eurosDeDsAmount(parsed.Ds_Amount);
+          await avisarPorTelegram(
+            mensajeCobroDuplicado(
+              {
+                pedido: order,
+                paymentId: paymentDoc.id,
+                ...(importe !== null ? { importe } : {}),
+                ...(parsed.Ds_AuthorisationCode
+                  ? { autorizacion: String(parsed.Ds_AuthorisationCode) }
+                  : {})
+              },
+              publicBaseUrl()
+            ),
+            TELEGRAM_BOT_TOKEN.value(),
+            process.env.TELEGRAM_CHAT_ID
+          );
+        } catch (err) {
+          console.warn('No se pudo avisar del cobro duplicado', err);
+        }
+      }
+
       res.status(200).send('OK');
       return;
     }
@@ -703,6 +839,25 @@ export const redsysNotificationWebhook = onRequest(
       // cobrando el resto. Marcarlo `paid` daría por saldado lo que no lo está.
       update.status = cobrado + 0.005 >= total ? 'paid' : 'partial';
       update.paidAt = now;
+
+      /**
+       * ⚠️ **Qué pedido PAGÓ, que desde la rotación ya no es «el vigente».**
+       *
+       * `redsys.order` es lo último que se ha OFRECIDO y cambia con cada
+       * formulario; esto es lo que el banco autorizó, y es lo que leen la
+       * devolución (`redsys-refund.ts`) y la ficha del operador. Sin
+       * separarlos, un cobro hecho desde un formulario anterior —justo el caso
+       * que `issuedOrders` existe para cubrir— dejaba en pantalla y en la
+       * devolución una referencia creíble y equivocada.
+       */
+      update['redsys.chargedOrder'] = order;
+      update['redsys.chargedOrders'] = admin.firestore.FieldValue.arrayUnion(order);
+      /**
+       * Y la referencia externa, que es la que el operador ve en la ficha y la
+       * que cita al hablar con el banco, pasa a ser la que de verdad se cobró.
+       */
+      update.externalReference = order;
+      update['redsys.order'] = order;
     } else if (esDevolucion) {
       // El aviso de una devolución no dice nada sobre el cobro: se anota —ya
       // está en `update`— y se sale sin tocar el estado. Lo que gobierna una

@@ -377,7 +377,15 @@ const DESDE_LAS_FUNCTIONS = [
   'vehicles.errors.publishSourceMissing',
   'vehicles.errors.publishTooLarge',
   'vehicles.errors.publishTooMany',
-  'vehicles.errors.publishUnreadable'
+  'vehicles.errors.publishUnreadable',
+  // functions/src/redsys.ts — la guarda de `problemaParaCobrar()`, que decide
+  // si se entrega un formulario de cobro. Son tres motivos distintos a
+  // propósito: «ya está cobrado» no es lo mismo que «está anulado» ni que «no
+  // queda nada que cobrar», y el operador tiene que poder distinguirlos sin
+  // llamar a nadie.
+  'payments.errors.alreadyPaid',
+  'payments.errors.chargeCancelled',
+  'payments.errors.nothingDue'
 ];
 
 const orphans = Object.keys(flat[REFERENCE])

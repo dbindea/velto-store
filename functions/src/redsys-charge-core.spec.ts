@@ -2,9 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   appliedPaidAmount,
   chargeAccepted,
+  cobroYaAplicado,
+  estadoAlEmitirFormulario,
   eurosDeDsAmount,
   isRefundNotification,
-  outstandingAmount
+  outstandingAmount,
+  problemaParaCobrar
 } from './redsys-charge-core';
 
 describe('outstandingAmount — lo que queda, no el total', () => {
@@ -153,5 +156,117 @@ describe('eurosDeDsAmount — céntimos a euros, y null cuando no hay importe', 
     expect(eurosDeDsAmount('cero')).toBeNull();
     expect(eurosDeDsAmount('0')).toBeNull();
     expect(eurosDeDsAmount(-100)).toBeNull();
+  });
+});
+
+/**
+ * La guarda de «¿se puede entregar un formulario de cobro?».
+ *
+ * La preguntan DOS capas —`getPaymentCheckout` para decidir qué enseñar y la
+ * transacción de emisión para decidir si escribe—, así que acertar el orden
+ * aquí es lo que hace que las dos digan lo mismo.
+ */
+describe('problemaParaCobrar — cuándo NO se entrega formulario', () => {
+  it('un cobro pendiente con saldo se puede cobrar', () => {
+    expect(problemaParaCobrar({ amount: 50, paidAmount: 0, pendingAmount: 50, status: 'pending' }))
+      .toBeNull();
+  });
+
+  it('una denegación NO cierra el enlace: se puede reintentar', () => {
+    // Es la decisión de Dorel del 3 de octubre de 2026. Lo normal tras una
+    // denegación es probar con otra tarjeta.
+    expect(problemaParaCobrar({ amount: 50, paidAmount: 0, pendingAmount: 50, status: 'failed' }))
+      .toBeNull();
+  });
+
+  it('un cobro parcial sigue admitiendo el resto', () => {
+    expect(problemaParaCobrar({ amount: 50, paidAmount: 20, pendingAmount: 30, status: 'partial' }))
+      .toBeNull();
+  });
+
+  it('un cobro ya pagado contesta «paid» y NO «nothing-due»', () => {
+    // El orden importa: al cliente se le enseña «Pago recibido», no «Pago no
+    // disponible», que se lee como una avería.
+    expect(problemaParaCobrar({ amount: 50, paidAmount: 50, pendingAmount: 0, status: 'paid' }))
+      .toBe('paid');
+  });
+
+  it('un cobro anulado no se puede pagar', () => {
+    expect(problemaParaCobrar({ amount: 50, paidAmount: 0, pendingAmount: 50, status: 'cancelled' }))
+      .toBe('cancelled');
+  });
+
+  it('sin nada pendiente no hay formulario, aunque el estado se quedara atrás', () => {
+    // El caso de un pago cubierto por otra vía al que nadie actualizó el estado.
+    expect(problemaParaCobrar({ amount: 50, paidAmount: 50, pendingAmount: 0, status: 'pending' }))
+      .toBe('nothing-due');
+  });
+});
+
+/**
+ * Qué estado deja entregar un formulario.
+ *
+ * El ternario al que sustituye escribía `pending` desde cualquier estado que no
+ * lo fuera ya, así que podía DESPAGAR un cobro.
+ */
+describe('estadoAlEmitirFormulario — y el caso que lo motiva', () => {
+  it('asciende desde «failed», que es el único ascenso con motivo', () => {
+    // Una fila que el cliente puede volver a pagar no debe leerse como muerta.
+    expect(estadoAlEmitirFormulario('failed')).toBe('pending');
+  });
+
+  it('NO toca un cobro pagado — el control de este describe', () => {
+    // Es lo que impide que pedir un enlace despague un cobro con el dinero ya
+    // en el banco.
+    expect(estadoAlEmitirFormulario('paid')).toBeNull();
+  });
+
+  it('no toca un parcial: perdería la marca de que entró dinero', () => {
+    expect(estadoAlEmitirFormulario('partial')).toBeNull();
+  });
+
+  it('no reescribe «pending» sobre «pending»: era la carrera contra el webhook', () => {
+    expect(estadoAlEmitirFormulario('pending')).toBeNull();
+  });
+
+  it('un documento sin estado no se normaliza a escondidas', () => {
+    // El ternario lo ponía en `pending` de rebote. Un documento roto tiene que
+    // verse roto, no taparse con un estado creíble.
+    expect(estadoAlEmitirFormulario(undefined)).toBeNull();
+  });
+});
+
+/**
+ * Reenvío de Redsys frente a SEGUNDO cargo real.
+ *
+ * El webhook los trataba igual —un `return` mudo con la fila en `paid`—, así
+ * que un segundo cargo aprobado desaparecía sin dejar rastro.
+ */
+describe('cobroYaAplicado — distinguir el reenvío del segundo cargo', () => {
+  it('un reenvío del mismo pedido ya aplicado es «ya aplicado»', () => {
+    expect(cobroYaAplicado({ chargedOrders: ['0001AAAA'] }, '0001AAAA')).toBe(true);
+  });
+
+  it('un pedido DISTINTO sobre una fila saldada es un segundo cargo', () => {
+    expect(cobroYaAplicado({ chargedOrders: ['0001AAAA'] }, '0002BBBB')).toBe(false);
+  });
+
+  it('una fila ANTIGUA sin chargedOrders cae a su pedido vigente', () => {
+    // Las filas ya pagadas no se migran. Sin este respaldo, el primer reenvío
+    // de Redsys sobre una de ellas dispararía una alarma falsa — y así es como
+    // se deja de leer las alarmas.
+    expect(cobroYaAplicado({ order: '0001AAAA' }, '0001AAAA')).toBe(true);
+  });
+
+  it('y también al pedido que traía su aviso guardado', () => {
+    expect(
+      cobroYaAplicado({ order: '0003CCCC', rawNotification: { Ds_Order: '0001AAAA' } }, '0001AAAA')
+    ).toBe(true);
+  });
+
+  it('sin nada que comparar no se da por aplicado', () => {
+    expect(cobroYaAplicado(undefined, '0001AAAA')).toBe(false);
+    expect(cobroYaAplicado({}, '0001AAAA')).toBe(false);
+    expect(cobroYaAplicado({ chargedOrders: ['0001AAAA'] }, '')).toBe(false);
   });
 });

@@ -140,7 +140,23 @@ export const refundRedsysPayment = onCall(
         'redsys.refundInProgress': true,
         updatedAt: FieldValue.serverTimestamp()
       });
-      return { importe: cantidad, order: pago.redsys!.order as string };
+      /**
+       * ⚠️ **El pedido que PAGÓ, no el último ofrecido.**
+       *
+       * Desde que cada formulario entregado lleva un pedido recién acuñado,
+       * `redsys.order` es «lo que se está ofreciendo» y puede ser posterior al
+       * cobro — justo el caso que `issuedOrders` existe para cubrir. Devolver
+       * contra un pedido que el banco no autorizó no devuelve nada, y el error
+       * se lee como un problema del certificado o del comercio.
+       *
+       * ⚠️ **Y el respaldo es aditivo**: una fila cobrada antes de este cambio
+       * no lleva `chargedOrder`, y para ella el vigente ES el que pagó, porque
+       * nada lo rotaba después de `paid`. No se migra nada.
+       */
+      return {
+        importe: cantidad,
+        order: (pago.redsys!.chargedOrder ?? pago.redsys!.order) as string
+      };
     });
 
     // --- La llamada al banco -------------------------------------------------

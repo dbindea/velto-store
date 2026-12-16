@@ -245,6 +245,58 @@ export function mensajeCobroHuerfano(h: {
   return lineas.join('\n');
 }
 
+/**
+ * Un SEGUNDO cargo aprobado sobre una fila que ya estaba saldada.
+ *
+ * ⚠️ **No se reutiliza `mensajeCobroHuerfano` aunque el camino se parezca.** Su
+ * último párrafo afirma «en la aplicación no hay ningún cobro con ese pedido»,
+ * y aquí eso es **falso**: la fila existe y está cobrada. Un aviso que manda al
+ * operador a buscar donde no es cuesta más que no avisar.
+ *
+ * ⚠️ **Lleva el enlace a la ficha**, porque lo que hay que hacer con esto se
+ * decide mirando el cobro: casi siempre devolver. El dinero está en el banco y
+ * **no** se ha sumado a la fila — sumarlo dejaría `paidAmount > amount` en un
+ * pago cuyo camino de devolución solo sabe apuntar a un pedido.
+ */
+export function mensajeCobroDuplicado(
+  d: {
+    /** El `Ds_Order` del aviso: con él se busca la operación en el banco. */
+    pedido: string;
+    /** La fila que ya estaba cobrada. */
+    paymentId: string;
+    /** Los euros que dice el aviso, si los dice. */
+    importe?: number;
+    /** El código de autorización del banco, si vino. */
+    autorizacion?: string;
+  },
+  baseUrl?: string
+): string {
+  const lineas: string[] = [
+    '⚠️ <b>Segundo cobro sobre un pago ya cobrado</b>',
+    '',
+    d.importe !== undefined
+      ? `<b>${esc(euros(d.importe))}</b> aprobados por el banco`
+      : 'Cobro aprobado por el banco, sin importe en el aviso',
+    `Pedido <code>${esc(d.pedido)}</code>`
+  ];
+
+  if (d.autorizacion) lineas.push(`Autorización <code>${esc(d.autorizacion)}</code>`);
+
+  // En una línea: Telegram no recoloca el texto y cada `\n` es un salto duro.
+  lineas.push(
+    '',
+    'Ese pago ya estaba saldado, así que el cliente ha pagado dos veces. El cargo ' +
+      'está en el banco y NO se ha sumado a la fila: probablemente haya que ' +
+      'devolverlo. El aviso queda guardado en <code>redsysOrphanNotifications</code>.'
+  );
+
+  if (baseUrl) {
+    lineas.push('', `${esc(baseUrl.replace(/\/$/, ''))}/payments/${esc(d.paymentId)}`);
+  }
+
+  return lineas.join('\n');
+}
+
 /* ===========================================================================
  * EL CONTRATO FIRMADO
  * ======================================================================== */
