@@ -292,6 +292,26 @@
     <!-- Step 3: Client -->
     @if (currentStep === 'client') {
       <div class="step-panel">
+        <!--
+          ⚠️ **Lo decidido hasta aquí, delante del operador.** A este paso se
+          llega con el coche y las fechas ya resueltos por los tres caminos, y
+          desde la ficha de un coche se llega **de un salto**: la cinta que dice
+          qué coche se fijó vive dentro del paso de fechas y desaparece al
+          saltar, así que el operador se encontraba «Seleccionar cliente» sin
+          una sola pista de qué reserva estaba haciendo. Lo pidió Dorel para
+          atender al teléfono: «para que de una lectura le pueda responder al
+          cliente con él delante de cualquier detalle que me pregunte».
+
+          ⚠️ **El `@if` con alias no es defensivo, es obligatorio**: la entrada
+          del componente es `input.required()` y el getter devuelve `null`
+          mientras no haya coche elegido.
+
+          ⚠️ **Va ANTES de `.section`, no dentro**: lo que se pide es leerlo de
+          una pasada antes de ponerse a buscar al cliente.
+        -->
+        @if (reservationDraft; as borrador) {
+          <app-reservation-draft [datos]="borrador" />
+        }
         <div class="section">
           <h2>{{ 'reservations.client.select' | translate }}</h2>
           

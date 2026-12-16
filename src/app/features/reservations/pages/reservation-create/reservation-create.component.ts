@@ -65,6 +65,11 @@ import { ReservationService, VehicleAvailabilityResult } from '@features/reserva
 import { ReservationDocumentService } from '@features/reservations/services/reservation-document.service';
 import { PermissionsService } from '@core/auth/permissions.service';
 import { ClearInputDirective } from '@shared/directives/clear-input.directive';
+import { FUEL_TYPE_LABELS, TRANSMISSION_LABELS } from '@shared/models/vehicle.model';
+import {
+  ReservationDraft,
+  ReservationDraftComponent
+} from '@features/reservations/components/reservation-draft/reservation-draft.component';
 
 type Step = 'dates' | 'vehicle' | 'client' | 'summary';
 
@@ -78,7 +83,8 @@ type Step = 'dates' | 'vehicle' | 'client' | 'summary';
     FormErrorComponent,
     DatePickerDirective,
     ClearInputDirective,
-    AvailabilityCalendarComponent
+    AvailabilityCalendarComponent,
+    ReservationDraftComponent
   ],
   templateUrl: './reservation-create.component.html',
   styleUrl: './reservation-create.component.scss',
@@ -1303,6 +1309,87 @@ export class ReservationCreateComponent implements OnInit {
    */
   deliveryPickupFee: number | null = null;
   deliveryReturnFee: number | null = null;
+
+  // === «Datos de la reserva», el bloque del paso del cliente ===
+
+  /**
+   * Resuelve una clave de un mapa `*_LABELS`, con el valor crudo de respaldo.
+   *
+   * ⚠️ **Hace falta el respaldo y no basta con `translate()`.** Un código fuera
+   * del enumerado indexa a `undefined`, y `translate(undefined)` devuelve
+   * **cadena vacía**: la fila saldría en blanco en vez de con el código, que es
+   * peor que verlo feo. Es el mismo helper que la ficha de la reserva, copiado
+   * a propósito — allí también es privado.
+   */
+  private t(key: string | undefined, fallback: string): string {
+    return key ? this.translateService.translate(key) : fallback;
+  }
+
+  /**
+   * Lo decidido hasta el paso del cliente, en un solo objeto.
+   *
+   * ⚠️ **No calcula NADA.** Lee los getters que ya existen y los empaqueta; la
+   * autoridad sobre el precio sigue siendo `resolveRentalPrice()` a través de
+   * `priceBreakdown`. Si alguna cifra de este bloque se calculara aquí habría
+   * dos respuestas para el mismo euro en la misma pantalla, y la de abajo es la
+   * que acaba en el contrato.
+   *
+   * ⚠️ **Lee `priceBreakdown` UNA vez y reparte.** Cada getter suelto
+   * —`tariffPrice`, `netPrice`, `loyaltyDiscount`…— vuelve a llamar a
+   * `resolveRentalPrice()`, así que leerlos uno a uno serían ocho resoluciones
+   * del precio por ciclo de detección de cambios.
+   *
+   * ⚠️ **Devuelve `null` sin coche**, que es lo que permite que la plantilla lo
+   * envuelva en un `@if`: la entrada del componente es `input.required()` y sin
+   * coche no hay nada que contar.
+   */
+  get reservationDraft(): ReservationDraft | null {
+    const elegido = this.selectedVehicle;
+    const v = elegido?.vehicle;
+    if (!elegido || !v) return null;
+
+    const precio = this.priceBreakdown;
+    const iva = addVat(precio.netPrice, this.vatRate);
+
+    return {
+      vehicleName: [v.brand, v.model, v.year].filter(Boolean).join(' '),
+      plateNumber: v.plateNumber || '',
+      acrissCode: v.acrissCode,
+      fuelLabel: this.t(
+        FUEL_TYPE_LABELS[v.fuelType as keyof typeof FUEL_TYPE_LABELS],
+        v.fuelType || '—'
+      ),
+      transmissionLabel: this.t(
+        TRANSMISSION_LABELS[v.transmission as keyof typeof TRANSMISSION_LABELS],
+        v.transmission || '—'
+      ),
+      includedKmPerDay: v.includedKmPerDay,
+      extraKmPrice: v.extraKmPrice,
+
+      pickupAt: this.pickupDateTime,
+      returnAt: this.returnDateTime,
+      totalDays: this.totalDays,
+      pickupLocation: this.pickupLocation,
+      returnLocation: this.returnLocation,
+
+      tariffPrice: precio.tariffPrice,
+      loyaltyDiscountPercent: precio.loyaltyDiscountPercent,
+      loyaltyDiscount: precio.loyaltyDiscount,
+      priceOverridden: precio.priceOverridden,
+      manualAdjustment: precio.manualAdjustment,
+      netPrice: precio.netPrice,
+      vatPercent: Math.round(iva.rate * 100),
+      vatAmount: iva.vat,
+      finalPrice: precio.finalPrice,
+      // Los dos trayectos juntos y con su IVA: es lo que el cliente paga por el
+      // servicio. No suma al total del alquiler a propósito — ver el HTML.
+      deliveryGross: this.deliveryFeesBreakdown.gross,
+      initialPayment: this.initialPayment,
+      remainingPayment: this.remainingPayment,
+      deposit: this.deposit,
+      depositWaived: this.depositWaived
+    };
+  }
 
   /** Lo que el cliente paga por el servicio a domicilio, con su IVA. */
   get deliveryFeesBreakdown(): DeliveryFeeBreakdown {

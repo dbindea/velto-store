@@ -1,0 +1,157 @@
+/**
+ * ⚠️ **Declara TODAS sus clases.** Con la encapsulación de Angular, ninguna de
+ * las del asistente (`.summary-card`, `.price-row`) ni las de ninguna otra
+ * pantalla alcanza aquí: son otro componente. Es la lección de `.btn-icon` en
+ * Solicitudes y la de `.badge` — una clase que existe en otro fichero y no en
+ * el tuyo sale sin forma, y `css:audit` lo da por bueno.
+ *
+ * Las globales de `styles.scss` sí alcanzan, y de ahí salen `.mono` (el chip
+ * monoespaciado de las referencias) y `.section-hint`.
+ */
+
+/**
+ * ⚠️ **Obligatorio.** Un componente es `display: inline` por defecto, así que
+ * sin esto el margen de abajo no se aplicaría y el bloque se pegaría a
+ * «Seleccionar cliente». Misma trampa que `charts.scss` con `<app-donut-chart>`.
+ */
+:host {
+  display: block;
+  margin-bottom: 1.5rem;
+}
+
+.draft {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  // Recorta la banda de la cabecera contra el radio, por lo mismo que
+  // `.detail-card` lo lleva en `styles.scss`.
+  overflow: hidden;
+}
+
+/**
+ * La banda de cabecera, con las variables del tema.
+ *
+ * ⚠️ **`--bg-header` y `--text-header`, no `--bg-main`.** Aquél es el gris de
+ * las superficies HUNDIDAS: con él la banda no se lee como cabecera, que es
+ * justo lo que se corrigió en las cinco fichas el 24 de septiembre de 2026.
+ */
+.draft-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg-header);
+
+  i {
+    font-size: 1rem;
+    color: var(--icon-header);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-header);
+  }
+}
+
+/**
+ * Tres columnas en escritorio, una en móvil.
+ *
+ * ⚠️ **`minmax(0, 1fr)` y no `1fr`.** Las celdas llevan texto sin partir
+ * —matrículas, importes, lugares de recogida— y con `1fr` el contenido ancho
+ * estira la rejilla entera: es lo que hacía que el calendario midiera 1200 px.
+ *
+ * ⚠️ **Declara `gap` y no lleva `.form-group` dentro**, así que `rows:audit` no
+ * tiene nada que decir: aquí no hay campos de formulario, solo filas de datos.
+ */
+.draft-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1rem;
+}
+
+@media (max-width: 900px) {
+  .draft-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.draft-group {
+  min-width: 0;
+}
+
+.draft-group-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+/**
+ * Una fila de dato: rótulo a la izquierda, valor a la derecha.
+ *
+ * ⚠️ **`min-width: 0` en el valor.** Sin él un lugar de recogida largo no puede
+ * encoger por debajo de su contenido y desborda la columna — el valor por
+ * defecto de un elemento flex es `auto`, que es lo que ya estiró la aplicación
+ * entera una vez.
+ */
+.info-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.8125rem;
+
+  .label {
+    color: var(--text-muted);
+    min-width: 0;
+  }
+
+  .value {
+    min-width: 0;
+    text-align: right;
+    color: var(--text-primary);
+    // Prosa larga parte en dos líneas antes que desbordar. Es la regla de la
+    // casa para matrículas, correos y referencias.
+    overflow-wrap: anywhere;
+  }
+
+  &.discount .value {
+    color: var(--success-color, var(--accent-strong));
+  }
+
+  &.total {
+    margin-top: 0.25rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-color);
+    font-size: 0.9375rem;
+
+    .label,
+    .value {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+  }
+}
+
+.value-strong {
+  margin: 0 0 0.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.draft-note {
+  margin: 0;
+  padding: 0.625rem 1rem;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
