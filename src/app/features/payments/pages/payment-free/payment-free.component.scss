@@ -237,10 +237,23 @@ textarea.form-control {
   color: var(--text-muted);
 }
 
+/**
+ * ⚠️ **El `center` solo actúa cuando el botón baja de línea, o sea en móvil**,
+ * y por eso no lleva media query. En una pantalla ancha la URL es el único
+ * elemento que crece (`flex-grow: 1`), así que se come el hueco libre y no
+ * queda nada que repartir: `justify-content` no hace nada. En estrecho la URL
+ * ocupa la primera línea entera y el botón se queda solo en la segunda, que es
+ * justo cuando hay hueco que centrar.
+ *
+ * Una media query diría lo mismo con un número inventado —¿480 px? ¿600?—
+ * cuando lo que decide de verdad es si los dos caben al lado, que depende del
+ * ancho de la tarjeta y no del de la pantalla.
+ */
 .enlace-pago__fila {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.75rem;
 }
 
