@@ -811,6 +811,8 @@
       "conceptRequired": "Conceptul este obligatoriu.",
       "created": "Încasare creată",
       "generateRedsysLink": "Generează încasare",
+      "linkHint": "Lipește-l în WhatsApp: clientul plătește de pe telefon când poate.",
+      "linkLabel": "Link pentru client",
       "manualHint": "Plată manuală: marchează ca plătită din detaliu după confirmare.",
       "new": "Încasare nouă",
       "openRedsys": "Deschide gateway",

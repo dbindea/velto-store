@@ -100,6 +100,7 @@ import { depositAvailable } from '@shared/utils/deposit.util';
 import { ClearInputDirective } from '@shared/directives/clear-input.directive';
 import { EmailSentBadgeComponent } from '@shared/components/email-sent-badge/email-sent-badge.component';
 import { emailSentOf, type EmailSent } from '@shared/utils/email-sent.util';
+import { paymentLink } from '@shared/utils/payment-link.util';
 
 @Component({
   selector: 'app-reservation-detail',
@@ -1659,7 +1660,7 @@ export class ReservationDetailComponent implements OnInit {
     event.stopPropagation();
     if (!payment.id) return;
 
-    const link = `${window.location.origin}/pay/${payment.id}`;
+    const link = paymentLink(payment.id);
     const copied = await this.documentService.copyToClipboard(link);
     if (copied) this.showCopyToast();
   }

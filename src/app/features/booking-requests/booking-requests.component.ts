@@ -39,6 +39,7 @@ import { toDate } from '@shared/utils/reservation-date.util';
 import { copyToClipboard } from '@shared/utils/clipboard.util';
 import { EmailSentBadgeComponent } from '@shared/components/email-sent-badge/email-sent-badge.component';
 import { emailSentOf, type EmailSent } from '@shared/utils/email-sent.util';
+import { paymentLink } from '@shared/utils/payment-link.util';
 
 type Filtro = 'open' | 'all' | BookingRequestStatus;
 
@@ -343,7 +344,7 @@ export class BookingRequestsComponent {
    * de desarrollo a un cliente real (F-33).
    */
   enlacePago(r: BookingRequest): string {
-    return r.signalPaymentId ? `${location.origin}/pay/${r.signalPaymentId}` : '';
+    return paymentLink(r.signalPaymentId);
   }
 
   /**

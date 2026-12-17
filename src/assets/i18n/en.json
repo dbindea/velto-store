@@ -811,6 +811,8 @@
       "conceptRequired": "Concept is required.",
       "created": "Charge created",
       "generateRedsysLink": "Generate charge",
+      "linkHint": "Paste it into WhatsApp: the customer pays from their phone whenever they can.",
+      "linkLabel": "Customer link",
       "manualHint": "Manual payment: mark it as paid from the detail once confirmed.",
       "new": "New charge",
       "openRedsys": "Open gateway",

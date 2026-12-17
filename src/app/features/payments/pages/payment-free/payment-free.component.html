@@ -139,6 +139,36 @@
         en la pasarela por cada cobro creado.
       -->
       @if (created()!.conTarjeta) {
+        <!--
+          ⚠️ **El enlace se ENSEÑA además de copiarse.** Un botón que solo
+          copia no deja comprobar qué se copió, y si el portapapeles falla
+          —navegador embebido, HTTP plano— no queda nada que seleccionar a
+          mano. Es el mismo patrón que la ficha de una solicitud.
+        -->
+        <div class="enlace-pago">
+          <span class="enlace-pago__rotulo">
+            {{ 'payments.free.linkLabel' | translate }}
+          </span>
+          <div class="enlace-pago__fila">
+            <span class="enlace-pago__url mono">{{ enlaceDePago }}</span>
+            <button
+              class="btn btn-secondary enlace-pago__copiar"
+              type="button"
+              (click)="copiarEnlace()"
+            >
+              <i class="pi" [ngClass]="copiado() ? 'pi-check' : 'pi-link'"></i>
+              {{
+                (copiado() ? 'contracts.messages.linkCopied' : 'payments.actions.copyPaymentLink')
+                  | translate
+              }}
+            </button>
+          </div>
+          <p class="hint enlace-pago__pista">
+            <i class="pi pi-whatsapp"></i>
+            {{ 'payments.free.linkHint' | translate }}
+          </p>
+        </div>
+
         <div class="redsys-actions">
           <button
             class="btn btn-primary"
@@ -160,6 +190,20 @@
           <i class="pi pi-info-circle"></i>
           {{ 'payments.free.manualHint' | translate }}
         </p>
+      }
+
+      <!--
+        ⚠️ **El error también se pinta AQUÍ, y antes no.** El bloque vivía solo
+        en la rama del formulario, así que en esta pantalla `openRedsys()`
+        podía fallar —Redsys sin configurar— y dejar el error puesto sin que
+        nada lo enseñara: el operador pulsaba y no pasaba nada. Vale para los
+        dos botones de esta tarjeta.
+      -->
+      @if (error()) {
+        <div class="error-msg">
+          <i class="pi pi-exclamation-circle"></i>
+          {{ error()! | translate }}
+        </div>
       }
 
       <div class="form-actions">

@@ -811,6 +811,8 @@
       "conceptRequired": "El concepto es obligatorio.",
       "created": "Cobro creado",
       "generateRedsysLink": "Generar cobro",
+      "linkHint": "Pégalo en WhatsApp: el cliente paga desde su móvil cuando pueda.",
+      "linkLabel": "Enlace para el cliente",
       "manualHint": "Pago manual: márcalo como pagado desde el detalle cuando lo confirmes.",
       "new": "Nuevo cobro",
       "openRedsys": "Abrir pasarela",

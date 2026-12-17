@@ -75,6 +75,13 @@ export interface CreateManualPaymentData {
   paidAmount: number;
   concept: string;
   notes?: string;
+  /**
+   * La referencia interna, cuando quien llama necesita SABERLA. Normalmente no
+   * se pasa y la acuña `createManualPayment`; el problema es que entonces solo
+   * vive dentro del documento, y la pantalla que acaba de crear el cobro se
+   * queda sin poder enseñarla. Ver `createFreePayment`.
+   */
+  internalReference?: string;
   dueDate?: any;
   paidAt?: any;
   source?: PaymentSource;
@@ -310,7 +317,8 @@ export class PaymentService {
       paidAt: data.paidAt || (data.paidAmount > 0 ? { seconds: Date.now() / 1000 } : undefined),
       concept: data.concept,
       notes: data.notes,
-      internalReference: generateInternalReference(data.isFreePayment ? 'FRE' : 'PMT'),
+      internalReference:
+        data.internalReference || generateInternalReference(data.isFreePayment ? 'FRE' : 'PMT'),
       createdAt: { seconds: Date.now() / 1000 }
     };
 
@@ -518,8 +526,19 @@ export class PaymentService {
     payerPhone?: string;
     method?: PaymentMethod;
     notes?: string;
-  }): Promise<string> {
-    return this.createManualPayment({
+    /**
+     * ⚠️ **Devuelve la referencia ADEMÁS del id, y no es comodidad.** La
+     * pantalla de cobro libre enseñaba como «Ref» los ocho primeros caracteres
+     * del id en mayúsculas, que no es la referencia de nadie: el documento
+     * guarda un `FRE-…` acuñado aquí dentro, y es por ése —y nunca por el id—
+     * por el que busca la lista de Pagos. O sea que el operador se iba de esa
+     * pantalla apuntando un identificador con el que no podía encontrar el
+     * cobro. Acuñarla aquí arriba es lo único que permite enseñar la de verdad
+     * sin volver a leer el documento.
+     */
+  }): Promise<{ id: string; internalReference: string }> {
+    const internalReference = generateInternalReference('FRE');
+    const id = await this.createManualPayment({
       isFreePayment: true,
       type: 'free_payment',
       method: input.method || 'other',
@@ -529,8 +548,10 @@ export class PaymentService {
       payerName: input.payerName,
       payerEmail: input.payerEmail,
       payerPhone: input.payerPhone,
-      notes: input.notes
+      notes: input.notes,
+      internalReference
     });
+    return { id, internalReference };
   }
 
   /**

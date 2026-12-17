@@ -210,6 +210,60 @@ textarea.form-control {
   justify-content: center;
 }
 
+/**
+ * El enlace que se le manda al cliente, con su botón de copiar.
+ *
+ * ⚠️ **La URL se ENSEÑA entera y se puede seleccionar.** Son unos 46
+ * caracteres y en un móvil de 390 px no caben en una línea: `.mono` es
+ * `overflow-wrap: anywhere` —una regla de corte, no una fuente, pese al
+ * nombre— y la parte por donde haga falta. Truncarla con puntos suspensivos
+ * dejaría al operador sin poder comprobar qué va a pegar, y sin nada que
+ * seleccionar a mano el día que el portapapeles no esté disponible.
+ */
+.enlace-pago {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+.enlace-pago__rotulo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.enlace-pago__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* `flex: 1 1 14rem` y no `1fr`: por debajo de ese ancho el botón baja de línea
+   en vez de estrujar la URL hasta una letra por renglón. */
+.enlace-pago__url {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  user-select: all;
+}
+
+.enlace-pago__copiar { flex: none; }
+
+/* La pista ya está dentro de una superficie hundida: repetir el fondo de
+   `.hint` aquí dejaría una caja dentro de otra del mismo color. Lleva las dos
+   clases para ganarle a `.hint` sin depender del orden del fichero. */
+.hint.enlace-pago__pista {
+  background: none;
+  padding: 0;
+}
+
 .hint {
   display: flex;
   align-items: flex-start;

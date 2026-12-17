@@ -5,6 +5,8 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@shared/pipes/translate.pipe';
 import { FieldProblems, hasProblems } from '@shared/utils/form-problems.util';
 import { capitalizeWords, transformInput } from '@shared/utils/text-case.util';
+import { copyToClipboard } from '@shared/utils/clipboard.util';
+import { paymentLink } from '@shared/utils/payment-link.util';
 import { FormErrorComponent } from '@shared/components/form-error/form-error.component';
 import { PaymentService } from '@features/payments/services/payment.service';
 import { RedsysPaymentService, RedsysLinkResponse } from '@features/payments/services/redsys-payment.service';
@@ -101,7 +103,7 @@ export class PaymentFreeComponent {
     try {
       const amount = this.form.amount as number;
       const paidAmount = this.form.method === 'redsys' ? 0 : amount;
-      const id = await this.paymentService.createFreePayment({
+      const { id, internalReference } = await this.paymentService.createFreePayment({
         amount,
         paidAmount,
         concept: this.form.concept,
@@ -122,9 +124,16 @@ export class PaymentFreeComponent {
        * hacían la ficha del pago y la de la reserva: esta pantalla era la
        * excepción.
        */
+      /**
+       * ⚠️ **La referencia es la del DOCUMENTO, no los ocho primeros
+       * caracteres del id en mayúsculas**, que es lo que se enseñaba. Aquello
+       * no era la referencia de nada: el documento guarda un `FRE-…` y es por
+       * ése por el que busca la lista de Pagos, así que el operador apuntaba
+       * un identificador con el que después no encontraba el cobro.
+       */
       this.created.set({
         paymentId: id,
-        internalReference: id.slice(0, 8).toUpperCase(),
+        internalReference,
         conTarjeta: this.form.method === 'redsys'
       });
     } catch (err: any) {
@@ -160,6 +169,43 @@ export class PaymentFreeComponent {
     } finally {
       this.abriendoRedsys.set(false);
     }
+  }
+
+  /**
+   * El enlace que se le manda al cliente. Vacío mientras no haya cobro.
+   *
+   * ⚠️ **Se compone en el frontend y NO se le pide a la function.** Llamar a
+   * `createRedsysPaymentLink` para «obtener el enlace» acuñaría un pedido en
+   * la pasarela por cada copia — justo lo que se quitó de esta pantalla al
+   * dejar de pedir el formulario por adelantado.
+   */
+  get enlaceDePago(): string {
+    return paymentLink(this.created()?.paymentId);
+  }
+
+  /** El aspa pasa a tic durante dos segundos. Mismo patrón que la ficha del cobro. */
+  readonly copiado = signal(false);
+  private temporizadorCopiado: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * ⚠️ **Copiar pasa por `copyToClipboard`, no por `navigator.clipboard` a
+   * secas.** Ese objeto no existe sobre HTTP plano ni en varios navegadores
+   * embebidos, y el util lleva el respaldo de `execCommand`. La ficha del
+   * cobro lo hace a pelo y por eso su botón puede no hacer nada sin decirlo;
+   * aquí no se hereda ese defecto.
+   */
+  async copiarEnlace(): Promise<void> {
+    const enlace = this.enlaceDePago;
+    if (!enlace) return;
+    const ok = await copyToClipboard(enlace);
+    if (!ok) {
+      this.error.set('payments.errors.copyFailed');
+      return;
+    }
+    this.error.set(null);
+    this.copiado.set(true);
+    if (this.temporizadorCopiado) clearTimeout(this.temporizadorCopiado);
+    this.temporizadorCopiado = setTimeout(() => this.copiado.set(false), 2000);
   }
 
   /**

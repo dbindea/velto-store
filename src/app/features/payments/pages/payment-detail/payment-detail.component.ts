@@ -44,6 +44,8 @@ import { ReservationService } from '@features/reservations/services/reservation.
 import { PAGINA } from '@shared/utils/pagination.util';
 import { reservationLocator } from '@shared/utils/reservation-locator.util';
 import { ASSIGNABLE_TYPES, canAssignPayment } from '@shared/utils/payment-assign.util';
+import { paymentLink } from '@shared/utils/payment-link.util';
+import { copyToClipboard } from '@shared/utils/clipboard.util';
 import { TranslateService } from '@core/i18n/translate.service';
 
 @Component({
@@ -609,13 +611,17 @@ export class PaymentDetailComponent implements OnInit {
     }
   }
 
+  /**
+   * ⚠️ **Pasa por `copyToClipboard`, que antes no.** Esto llamaba a
+   * `navigator.clipboard` a pelo, y ese objeto no existe sobre HTTP plano ni
+   * en varios navegadores embebidos —el de WhatsApp, entre otros, que es justo
+   * donde se usa esto—. El util lleva el respaldo de `execCommand`; las otras
+   * dos copias del repositorio ya lo usaban y esta se había quedado fuera.
+   */
   async copyPaymentLink(): Promise<void> {
     if (!this.payment?.id) return;
-    const link = `${window.location.origin}/pay/${this.payment.id}`;
-    const ok = await navigator.clipboard
-      .writeText(link)
-      .then(() => true)
-      .catch(() => false);
+    const link = paymentLink(this.payment.id);
+    const ok = await copyToClipboard(link);
     if (ok) {
       this.copied = true;
       setTimeout(() => (this.copied = false), 2000);
