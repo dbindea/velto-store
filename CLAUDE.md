@@ -140,6 +140,45 @@ tsconfigs separados.
   `package.json` y **no la ejecuta nada**: ni un script, ni el lint, ni el CI.
 - **El CI no despliega Cloud Functions.** Solo hosting. Van a mano y con destino explícito: `npm run deploy:dev:functions` o `deploy:prod:functions`. Es el punto más frágil de los dos entornos — es fácil arreglar algo en uno y olvidarlo en el otro.
 
+### ⚠️ Un `deploy:prod:hosting` a mano NO DURA: producción se reconstruye sola desde `master`
+
+`firebase-hosting-merge.yml` lleva un `schedule` (`cron: '35 2 * * *'`) y su paso
+de despliegue **no está condicionado por el evento**, así que cada día publica el
+backoffice y la web pública de producción **desde `master`**, haya habido merge o
+no. Es decir: hay **dos escritores del mismo sitio** —ese run y cualquier
+`npm run deploy:prod:hosting` lanzado a mano— y nada los coordina. Gana el último,
+y el último es siempre el cron.
+
+Lo que eso significa en la práctica, y costó un día entero el 17 de diciembre de
+2026: **lo que se despliegue a producción desde `develop` dura hasta la mañana
+siguiente.** Seis funcionalidades desplegadas a mano el 16 de diciembre llevaban
+dieciocho horas vivas y las borró el run de las 08:43 UTC del día siguiente, que
+reconstruyó producción desde un `master` **once commits por detrás**. El síntoma
+que se vio no fue «falta una pantalla»: fue la de Reservas pintando claves i18n en
+crudo, porque el bundle nuevo seguía cacheado en el borde y el `es.json` ya era el
+de `master`. Un desparejado perfecto, por los dos lados a la vez.
+
+⚠️ **Y la cifra que lo prueba sin discusión son los bytes**: el `es.json` que
+servía el dominio de producción pesaba **99.536**, exactamente los mismos que
+`git show origin/master:src/assets/i18n/es.json`, frente a los 103.849 de
+`develop`. No era «una versión anterior»: era `master`.
+
+⚠️ **Antes de desplegar producción a mano, mira si lo que subes está en
+`master`.** Si no lo está, lo que corresponde es empujar y mergear —que además
+pasa por el CI, que **purga Cloudflare** y el camino a mano no—, y el despliegue
+a mano se reserva para lo que ya está en esa rama o para una urgencia que sepas
+que vas a mergear ese mismo día.
+
+⚠️ **Y lo que se despliega a mano puede no estar ni empujado.** Ese día los diez
+commits vivían **solo en el disco de la máquina**: `origin/develop` no los tenía,
+así que producción estuvo ejecutando código que no existía en ningún sitio más.
+`git log origin/develop..develop` lo contesta en un segundo.
+
+⚠️ **El pie de la aplicación no te salva de esto**, aunque parezca que sí: dice el
+commit solo cuando el build lo hace el CI (`GITHUB_SHA`), y un `npm run build:prod`
+local escribe `local` a propósito. O sea que justo en el caso en que te hace falta
+—«¿qué está corriendo producción?»— el pie no lo sabe.
+
 ⚠️ **Y por eso el ORDEN importa, que es lo que no se ve viniendo.** El frontend
 y las functions se despliegan por caminos distintos, así que durante unos
 minutos conviven el bundle de antes con las functions de después, o al revés. La
@@ -2909,8 +2948,35 @@ Medido el 21 de septiembre de 2026, minutos después de un despliegue:
 solo al vencer el plazo.
 
 Por eso `firebase.json` declara `Cache-Control: no-cache` en `/assets/i18n/**`:
-se siguen cacheando, pero **revalidando**, así que no pueden quedar desparejados
-del bundle que los pide. Requiere desplegar hosting para que tome efecto.
+se siguen cacheando, pero **revalidando**. Requiere desplegar hosting para que
+tome efecto.
+
+⚠️ **Aquí ponía que así «no pueden quedar desparejados del bundle que los pide»,
+y es FALSO en el dominio propio de producción.** Medido el 17 de diciembre de
+2026, con el mismo síntoma de arriba tres meses después: `rentalcar.veltomobility.com`
+servía `assets/i18n/es.json` con `cf-cache-status: HIT` y `Age: 7446` sobre una
+respuesta que el origen manda con `no-cache`, o sea **más de dos horas sin
+revalidar ni caducar**. El `no-cache` llega intacto al navegador y el navegador
+obedece; quien no obedece es el salto de en medio. Y por eso **Ctrl+F5 no lo
+alcanza**: esa tecla vacía la caché del navegador y manda `no-cache` aguas
+arriba, y el borde contesta `HIT` igual — comprobado mandando esa cabecera a
+mano.
+
+⚠️ **La cabecera no es inútil: lo que falta es la PURGA, y solo existe en un
+camino.** `.github/workflows/firebase-hosting-merge.yml` tiene un paso «Vaciar la
+caché de Cloudflare» que llama a `purge_cache` después de publicar, y su propio
+comentario predice este fallo palabra por palabra. Pero **ninguno de los ocho
+scripts `deploy:*` purga nada**, así que un `npm run deploy:prod:hosting` a mano
+deja el borde sirviendo lo anterior hasta que venza el TTL. Es un control
+compensatorio con un agujero de cobertura, no una regla que nadie acotó.
+
+⚠️ **Y el borde se salta también `no-store`**, no solo `no-cache` —medido contra
+`/d/…`—, así que esto alcanza a las cuatro rutas de cliente. De las 61 claves que
+le faltaban al `es.json` cacheado, tres eran `payments.checkout.pageTitle`,
+`preparing` y `payFailed`: la pestaña, el botón y el mensaje de fallo de
+`/pay/:id`. O sea que esta caché puede enseñarle una clave en crudo **a un
+cliente con la tarjeta en la mano**, que es justo lo que el release del 5 de
+noviembre se cuidó de evitar por la otra puerta.
 
 #### Y el mismo fallo lo tenía el HTML, que es el que decide qué bundle corre
 
@@ -2970,8 +3036,35 @@ problema y no se ha tocado.**
 
 ⚠️ **Para saber si un despliegue ha salido, mira el dominio `.web.app`**, no el
 propio: aquel es lo que hay publicado y este es lo publicado **más la caché de
-Cloudflare**. Un romper-caché con `?algo` **no basta** — se comprobó y devolvía
-igualmente la copia vieja.
+Cloudflare**.
+
+⚠️ **Pero «¿ha salido?» y «¿lo ve el operador?» son DOS preguntas, y mirar solo
+el `.web.app` contesta la primera.** El 17 de diciembre de 2026 las dos
+respuestas discreparon durante dos horas: el `.web.app` servía lo de las 11:04 y
+el dominio propio lo de las 08:47. Después de desplegar a mano hay que medir **el
+dominio propio**, y lo que distingue un borde sano de uno que sirve pasado es el
+par `cf-cache-status` + `Age`:
+
+```bash
+CURL_SSL_BACKEND=schannel curl.exe -s -D - -o /dev/null --max-time 25 \
+  https://rentalcar.veltomobility.com/assets/i18n/es.json \
+  | grep -iE "^(cf-cache-status|age|last-modified)"
+```
+
+⚠️ **Y hay que pedir `/` a secas además de `/index.html`: son dos entradas de
+caché distintas.** Ese día `/` servía el `index.html` de `master` apuntando a un
+bundle que **ya no existía en el origen** —vivo solo por estar cacheado—,
+mientras `/reservations` servía el nuevo. Dos aplicaciones distintas según por
+dónde se entrara, y la de la raíz camino de una pantalla en blanco en cuanto su
+JS caducara antes que su HTML.
+
+⚠️ **Aquí ponía que un romper-caché con `?algo` «no basta» porque «se comprobó y
+devolvía igualmente la copia vieja», y es FALSO.** Medido ese mismo día:
+`…/es.json?v=7fca953` da `cf-cache-status: MISS` y trae el fichero nuevo. Sirve
+para **mirar el origen a través del borde**, que es para lo que vale; lo que no
+sirve es como arreglo, porque cada valor nuevo se cachea a su vez —el mismo `?v=`
+ya daba `HIT` diez minutos después— y porque `TranslateService` pide el JSON **sin
+query** en los tres sitios donde lo carga.
 
 ⚠️ **Y el pie dice qué commit se está ejecutando**, que es la forma de
 contestarlo desde la propia pantalla: `VELTO v1.0  0d32ba4`, con la rama, el SHA
