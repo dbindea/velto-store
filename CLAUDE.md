@@ -6256,11 +6256,19 @@ persistente». La aritmética está aparte y con tests en
 `reservation-filter.util.ts`, por lo mismo que el calendario de disponibilidad:
 un filtro mal calculado tiene la misma pinta que uno bueno.
 
-- ⚠️ **`sessionStorage`, NO `localStorage`** (`core/state/filter-memory.service.ts`).
-  Un filtro que sobrevive al cierre del navegador hace que la lista parezca
-  **vacía al día siguiente**, y eso no se lee como un filtro puesto: se lee como
-  que no hay reservas. Es exactamente lo que acaba de contar el párrafo de
-  arriba. Misma elección que `FormDraftService`, y por el mismo motivo.
+- ⚠️ **`sessionStorage`, NO `localStorage`** (`core/state/session-memory.service.ts`,
+  que desde el 17 de diciembre de 2026 es el **único** sitio del frontend que lo
+  toca; `filter-memory.service.ts` se queda con lo que no es genérico: el espacio
+  de nombres `filtros:` y la fusión sobre el valor por defecto). Un filtro que
+  sobrevive al cierre del navegador hace que la lista parezca **vacía al día
+  siguiente**, y eso no se lee como un filtro puesto: se lee como que no hay
+  reservas. Es exactamente lo que acaba de contar el párrafo de arriba. Misma
+  elección que `FormDraftService`, y por el mismo motivo.
+  ⚠️ **Y lo guardado NUNCA se lee con `!!`.** Lo que vuelve lo escribió otra
+  versión de la aplicación o alguien a mano: medido con su control, cuatro de
+  seis valores basura —`"si"`, `1`, `{}` y la **cadena** `"true"`— pasarían por
+  verdaderos. De ahí `leerBooleano()`, el gemelo del filtrado por tipo que el
+  filtro ya hacía campo a campo.
 - ⚠️ **Y la mitad que lo hace seguro es que se DIGA.** «Quitar filtros (3)» con
   el recuento de resultados al lado, visible **siempre** que haya filtro y no
   solo en el estado vacío. Sin eso, recordar el filtro es recrear el fallo que
@@ -6283,6 +6291,20 @@ un filtro mal calculado tiene la misma pinta que uno bueno.
 - ⚠️ **Y el tope se explica, no se sube solo.** Cuando hay filtro puesto y queda
   cola por detrás, la pantalla lo dice. Subirlo al filtrar convertiría un filtro
   en una descarga de la colección entera sin que nadie lo pida.
+- ⚠️ **En móvil, DOS parejas se quedan al lado y una se parte**
+  (`.filter-row--pair`, 17 de diciembre de 2026). Lo que decide es lo que cabe
+  dentro, no la simetría: un cliente es «Marius Ionescu Pavel» y un coche «Dacia
+  Duster · 1234JKL», y un `<select>` **no puede partir su propia etiqueta** —o
+  cabe, o se corta—, mientras que «Entregado» y «31/12/2026» miden lo que miden.
+  Medido a 390 px: dos columnas de **172 px** con 8 px de hueco, y el campo de
+  fecha gasta 44 de relleno —12 a la izquierda y los 2 rem que el calendario
+  propio reserva a la derecha— antes de empezar a escribir. A **320 px** siguen
+  cupiendo (137 px) sin desbordar nada.
+  ⚠️ Y el modificador lleva **la clase base repetida** (`.filter-row.filter-row--pair`):
+  suelto empata en (0,2,0) con `.filter-row` y ganaría por orden, así que bastaría
+  mover el bloque para que dejara de aplicarse sin que nada fallara.
+- **«Estado» pasó a «Estado reserva»** el mismo día, a petición de Dorel: al lado
+  de «Estado de pago» en la misma fila, un «Estado» a secas no dice de qué.
 
 ⚠️ **Y de paso se arregló la DIRECCIÓN del tope, que recortaba por el lado que no
 era.** `getReservations(tope)` ordenaba `asc` y limitaba, o sea que traía las N
@@ -6333,6 +6355,22 @@ mismo euro en la misma pantalla, y la de abajo es la que acaba en el contrato.
 ⚠️ **Y el bloque DICE que el total puede bajar.** El descuento de fidelidad
 depende del cliente, que es justo lo que falta por elegir: un precio que se dicta
 por teléfono y luego cambia es peor que no haberlo dado.
+
+⚠️ **Se pliega, y se recuerda durante la sesión** (17 de diciembre de 2026, clave
+`panel:reservation-draft`). Tres cosas suyas que no son adorno:
+
+- **Nace DESPLEGADO.** Plegado por defecto devolvería la pantalla a lo que este
+  bloque vino a arreglar —«Seleccionar cliente» sin una pista de qué reserva es—
+  para quien no sabe que esto se despliega. Lo pliega quien ya lo ha leído.
+- **Una sola clave para todo el asistente, no una por reserva.** Plegarlo es
+  decir «esto ya me lo sé», no «esto de esta reserva ya me lo sé».
+- ⚠️ **El `<h2>` ENVUELVE al botón**, que es el patrón de acordeón de ARIA: el
+  contenido de un `<button>` es contenido de frase y un encabezado no lo es, así
+  que con el `<h2>` dentro el HTML deja de ser válido. Y la banda entera es la
+  zona pulsable —45 px de alto—, porque con el pulgar un chevron de 14 px en la
+  esquina no se acierta. El chevron sigue la convención de la casa: **abajo
+  abierto, derecha cerrado**, la misma que `.money-detail-toggle` en la ficha de
+  la reserva.
 
 ### La pestaña del cliente no puede decir «Backoffice»
 
