@@ -89,26 +89,11 @@
     -->
     <meta property="og:image" content="https://veltomobility.com/brand/og.png" />
     <!--
-      ⚠️ **Las seis de abajo son ADITIVAS y entraron el 17 de diciembre de 2026
-      porque la tarjeta no salía.** El bloque tenía CUATRO etiquetas donde el
-      escaparate tiene doce, y lo que el repositorio ya sabía por aquel lado es
-      que la que falte puede costar la tarjeta entera y no solo la foto: la
-      nota de `web/src/layouts/Base.astro` dice de `og:image:secure_url` que
-      «algunos rastreadores leen esta y no `og:image`, y la que no esté se
-      queda sin tarjeta», y de las medidas que sin ellas el rastreador tiene
-      que descargar la imagen para decidir el tamaño «y si tarda, la enseña
-      pequeña».
-
-      ⚠️ **Las medidas están MEDIDAS, no copiadas**: la cabecera IHDR del PNG
-      servido dice 1200×630. Un valor inventado aquí es peor que no ponerlo,
-      porque el rastreador se lo cree y recorta.
-
-      ⚠️ **Y `og:url` NO se añade, a propósito.** Este fichero es el MISMO
-      documento para los dos entornos y para las cuatro rutas de cliente
-      —`/pay/`, `/sign-contract/`, `/d/` y `/v/`—, así que una canónica fija
-      mandaría a TODOS los enlaces de pago a la misma dirección: el rastreador
-      la trata como canónica, vuelve a pedir ESA y lee su tarjeta. Meta la
-      infiere de la URL pedida cuando falta, que es justo lo que aquí interesa.
+      ⚠️ **NADA DE `og:url` aquí**, y las medidas van leídas del PNG, no a ojo.
+      El porqué de las dos está en CLAUDE.md § «La pestaña del cliente no puede
+      decir Backoffice», y lo exige `scripts/comprobar-cascara.js`.
+      ⚠️ Este comentario se queda corto a propósito: el HTML se sirve con
+      `no-cache`, así que cada párrafo de aquí se descarga en cada carga.
     -->
     <meta property="og:site_name" content="VELTO MOBILITY" />
     <meta property="og:locale" content="es_ES" />

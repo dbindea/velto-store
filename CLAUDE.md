@@ -6483,7 +6483,54 @@ el único mecanismo.
 ⚠️ **El `og:*` NO se puede hacer por ruta**, y conviene saberlo para no
 intentarlo: no hay SSR ni prerender y `firebase.json` reescribe `**` a
 `index.html`, así que el rastreador lee siempre el mismo HTML. Un `Meta` de
-Angular parecería arreglarlo y no arreglaría nada.
+Angular parecería arreglarlo y no arreglaría nada — **el rastreador de WhatsApp
+no ejecuta JavaScript**. Medido el 17 de diciembre de 2026: siete rutas
+—`/`, `/index.html`, `/dashboard`, `/pay/<id>`…— devuelven el **mismo md5** y
+los mismos 13.121 bytes. Eso tiene un uso práctico: para probar la tarjeta sin
+enseñarle a nadie un enlace de cobro, vale `/dashboard`.
+
+⚠️ **Y la tarjeta NO salía, por un motivo que no era ése.** Hasta las 12:40 UTC
+del 17 de diciembre de 2026, producción servía
+`og:image="assets/brand/logo-on-light.svg"`: **relativa y en SVG**, y WhatsApp
+no acepta ninguna de las dos. Leída desde `/pay/<id>`, una ruta relativa
+resuelve a `/pay/assets/brand/logo-on-light.svg`, que el catch-all contesta con
+**200 `text/html`** y la aplicación dentro. O sea que el rastreador pedía una
+imagen y recibía una página. El arreglo es de dos días antes y tardó en llegar
+por lo del cron que reconstruye desde `master`.
+
+⚠️ **El bloque estaba a CUATRO etiquetas donde el escaparate tiene doce**, y
+eso no solo afea la tarjeta: la nota de `web/src/layouts/Base.astro` ya avisaba
+de que algunos rastreadores leen `og:image:secure_url` y **no** `og:image`, y la
+que no esté «se queda sin tarjeta». Hoy están las doce, con las medidas leídas
+del **IHDR del PNG servido** (1200×630) y no copiadas: un valor inventado ahí se
+lo cree el rastreador y recorta.
+
+⚠️ **`og:url` NO se declara, y `comprobar-cascara.js` lo IMPIDE.** Es el error
+natural de quien venga a «completar» el bloque. La cáscara es **un solo
+documento** para los dos entornos y las cuatro rutas de cliente, así que una
+canónica fija apuntaría todos los enlaces de pago a la misma dirección: el
+rastreador la trata como canónica, vuelve a pedir ESA y lee su tarjeta. Cuando
+falta, Meta la infiere de la URL pedida, que es justo lo que aquí interesa. El
+guardia exige además `og:title`, `og:description`, `og:image:secure_url` y las
+dos medidas — **probado con su control**: pasa limpio y falla quitando cada una
+y colando `og:url`.
+
+⚠️ **Lo que sigue SIN medir es si Meta obedece el `X-Robots-Tag: noindex`** que
+el backoffice manda en todo. Su documentación no lo menciona ni una vez —habla
+solo de `robots.txt`— y MDN la atribuye a Google, Yahoo y Bing. **La pone
+Firebase, no Cloudflare** (comprobado contra el `.web.app`, que no lo lleva
+delante), así que si algún día hay que acotarla se hace en `firebase.json`. No
+se toca a la ligera: hoy es lo único que mantiene el backoffice fuera de Google,
+porque el `robots.txt` servido lleva el `Allow: /` de Cloudflare por delante.
+
+⚠️ **Y la tarjeta la compone el MÓVIL DEL REMITENTE antes de enviar**, no un
+servidor. Dos consecuencias prácticas: un mensaje enviado sin esperar al
+recuadro sale sin ella **para siempre** —el destinatario no puede recuperarla—,
+y WhatsApp cachea el resultado **por URL** entre 7 y 30 días, así que una URL
+que ya falló no sirve para volver a probar. Lo que se descartó midiendo, para
+que nadie lo vuelva a mirar: cloaking por user-agent, reto de Cloudflare,
+redirecciones, `Content-Type`, compresión, `Range`, lentitud (0,040–0,053 s) y
+`<head>` partido por el minificador.
 
 ## Continuidad: copias, emergencia y una sola cuenta
 

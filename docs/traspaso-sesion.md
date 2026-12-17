@@ -1,10 +1,18 @@
-# Traspaso de sesión — 1 de diciembre de 2026
+# Traspaso de sesión — 17 de diciembre de 2026
 
 > Pégalo entero al abrir la sesión nueva. Está escrito para alguien que **no ha
 > visto nada de lo anterior**: dice dónde estamos, qué NO tocar, y cómo entra el
 > trabajo a partir de ahora.
 >
-> **Orden de lectura:** **§ 2 untricies**, que es lo último que pasó (**1 de
+> **Orden de lectura:** **§ 2 duotricies**, que es lo último que pasó (**17 de
+> diciembre**: el día que producción resultó estar ejecutando un `master` once
+> commits por detrás, porque **un despliegue a mano no dura** —el cron de las
+> 02:35 reconstruye desde `master` cada día— y porque **Cloudflare se salta el
+> `no-cache`** y solo purga el camino del CI. Encima de eso, tres encargos de
+> pantalla, el logo y el pie de la web pública, el **botón de copiar el enlace
+> de un cobro libre** —que destapó una «Ref» que no encontraba nada— y el
+> diagnóstico de por qué **WhatsApp no pintaba vista previa**, que no era culpa
+> de Angular); después **§ 2 untricies** (**1 de
 > diciembre**, el día entero: se publicó todo lo pendiente **en producción**, se
 > construyó **`vehicleBlocks`** —apartar días de un coche sin reserva ficticia—,
 > la **ITV dejó de bloquear** por segunda vez, **VeriFactu quedó aparcado hasta
@@ -3778,17 +3786,193 @@ CSS (`--fundido`), así que el número está una sola vez.
    manifiesto de verdad dos veces, y eso no cabe en el plazo por defecto. Leído
    como fallo lógico, lleva a buscar un error que no existe.
 
+## 2 duotricies. El 17 de diciembre de 2026 — el día que producción resultó ser otra
+
+Empezó con una pregunta suya —«¿por qué, habiendo hecho Ctrl+F5, me siguen
+saliendo las claves de los textos?»— y terminó con el botón de copiar un cobro
+y la vista previa de WhatsApp. Lo que hay que llevarse del día no son los
+encargos: es **cómo producción puede estar ejecutando algo que nadie subió**.
+
+### Lo primero, y lo que más cuesta volver a aprender: un despliegue a mano NO DURA
+
+`firebase-hosting-merge.yml` lleva un `schedule` (`cron: '35 2 * * *'`) y su paso
+de despliegue **no está condicionado por el evento**. Así que cada día reconstruye
+el backoffice y la web pública de producción **desde `master`**, haya habido merge
+o no. Son **dos escritores del mismo sitio** sin nada que los coordine, y gana el
+último — que es siempre el cron.
+
+El 16 de diciembre se desplegaron seis cosas a producción a mano desde `develop`.
+Llevaban dieciocho horas vivas y las borró el run de las **08:43 UTC** del día
+siguiente, reconstruyendo desde un `master` **once commits por detrás**.
+
+⚠️ **Y la cifra que lo prueba sin discusión son los bytes**: el `es.json` que
+servía el dominio de producción pesaba **99.536**, exactamente los mismos que
+`git show origin/master:src/assets/i18n/es.json`, frente a los 103.849 de
+`develop`. No era «una versión anterior»: era `master`.
+
+⚠️ **Y los diez commits no estaban ni empujados.** Vivían solo en el disco de
+esta máquina: `origin/develop` no los tenía. O sea que producción estuvo
+ejecutando código que no existía en ningún otro sitio. Lo contesta
+`git log origin/develop..develop` en un segundo, y hay que mirarlo.
+
+### El segundo escritor: Cloudflare se salta el `no-cache`
+
+El síntoma era claves de i18n en crudo en la pantalla de Reservas. La causa
+tenía **dos mitades**, y la segunda contradecía lo que este fichero afirmaba:
+
+⚠️ **El borde ignora el `Cache-Control: no-cache` del origen.** Medido:
+`cf-cache-status: HIT` con `Age: 7446` sobre una respuesta que el origen manda
+con `no-cache`, o sea más de dos horas sin revalidar. La cabecera llega intacta
+al navegador y el navegador obedece; quien no obedece es el salto de en medio.
+**Por eso Ctrl+F5 no lo alcanza** — comprobado mandando `no-cache` a mano aguas
+arriba: el borde contesta `HIT` igual. Y se salta también `no-store`, así que
+alcanza a las cuatro rutas de cliente.
+
+⚠️ **Lo que falta no es la cabecera: es la PURGA, y solo existe en un camino.**
+El workflow de `master` tiene un paso «Vaciar la caché de Cloudflare»; **ninguno
+de los ocho scripts `deploy:*` purga nada**. Es un control compensatorio con un
+agujero de cobertura, no una regla que nadie acotó.
+
+⚠️ **`/` y `/index.html` son DOS entradas de caché distintas**, y ese día
+servían **dos aplicaciones diferentes**: `/` entregaba el `index.html` de
+`master` apuntando a un bundle que **ya no existía en el origen** —vivo solo por
+estar cacheado— mientras `/reservations` servía el nuevo. La raíz iba camino de
+una pantalla en blanco en cuanto su JS caducara antes que su HTML.
+
+⚠️ **Y un romper-caché con `?v=…` SÍ sirve para mirar el origen a través del
+borde** —da `MISS` y trae el fichero nuevo—; lo que no sirve es como arreglo,
+porque cada valor nuevo se cachea a su vez. Aquí se afirmaba lo contrario.
+
+**La salida fue empujar y mergear**, que es el único camino que purga. Después
+hay que medir **el dominio propio** y no el `.web.app`: aquel es lo publicado,
+este es lo publicado **más la caché**. Lo que distingue un borde sano de uno que
+sirve pasado es el par `cf-cache-status` + `Age`.
+
+### Los encargos de pantalla
+
+- **Lista de Reservas en móvil**: estado + estado de pago en una fila y las dos
+  fechas en otra (`.filter-row--pair`). Cliente y coche se quedan a lo ancho
+  porque un `<select>` **no puede partir su propia etiqueta**: o cabe, o se
+  corta. Y «Estado» pasó a «Estado reserva», que al lado de «Estado de pago» no
+  decía de qué.
+- **«Datos de la reserva» se pliega**, con memoria de sesión
+  (`panel:reservation-draft`). Nace **desplegado**: plegado por defecto
+  devolvería la pantalla a lo que ese bloque vino a arreglar.
+- ⚠️ **Lo guardado NUNCA se lee con `!!`.** Medido con su control: cuatro de
+  seis valores basura —`"si"`, `1`, `{}` y la **cadena** `"true"`— pasarían por
+  verdaderos. De ahí `leerBooleano()` en `session-memory.service.ts`, que desde
+  hoy es el único sitio del frontend que toca `sessionStorage`.
+
+### La web pública: el logo y el pie
+
+- **Cabecera 185 → 200** en escritorio y **160 → 168** en móvil. Ese 5 % del
+  móvil es el **techo**, no una elección: a 390 px la fila mide 335 y el logo
+  solo crece hasta chocar con el teléfono. Con 168 quedan 3 px; con 176 el botón
+  del menú se cae a una segunda fila.
+- **Pie: logo +60 %** (296 base, 256 en móvil) y el aire simétrico, 32 arriba y
+  32 abajo, contra los 128/20 de antes. Muere el invariante de que la marca mide
+  lo mismo arriba y abajo, que estaba escrito — ahora dice por qué dejó de valer.
+  ⚠️ El 60 % solo se cumple entero en el móvil: la columna de marca lo topa en
+  251 en escritorio y en **204 a 768 px**. No se toca la rejilla para arreglarlo
+  porque daría un pie **más alto**, que es lo contrario de lo otro que pidió.
+- **El cierre del pie ya no nombra el dominio**: `© 2026 Velto Mobility`.
+- **La píldora de «Cambiar» y el formulario se tocaban a 0 px.** Lo separa un
+  `gap` de rejilla, no un margen: plegado el formulario está `hidden` y no es
+  elemento de la rejilla, así que no deja hueco fantasma.
+  ⚠️ **Y la columna va `minmax(0, 1fr)`**: sin declararla, la rejilla la sizea a
+  `max-content` y el resumen lleva `white-space: nowrap` — la píldora se fue a
+  400 px y desbordó la página. La misma trampa que ya midió el calendario.
+
+### El cobro libre: el enlace se copia donde nace
+
+Lo pidió así: «cuando creo un link de cobro libre, al confirmarme el link creado
+me pones un botón de Copy Link». **El enlace no salía por ninguna parte en esa
+pantalla**: la tarjeta solo ofrecía «Abrir pasarela», que es para cobrar con el
+cliente delante. Para mandárselo había que ir a la lista, encontrar el cobro,
+abrir su ficha y copiarlo allí.
+
+⚠️ **Y la «Ref» que se enseñaba al confirmar no era la referencia de nada.**
+Eran los ocho primeros caracteres del id en mayúsculas, mientras el documento
+guardaba un `FRE-…` — y es por ése por el que busca la lista. Medido contra
+desarrollo **con su control**: la vieja encuentra **0** cobros y la nueva **1**.
+
+⚠️ **El bloque va dentro de la rama de TARJETA.** Un cobro en efectivo nace
+pagado y `getPaymentCheckout` no entrega formulario para un pago cobrado:
+ofrecer ahí el enlace sería mandarle al cliente una pantalla que dice «Pago
+recibido». Comprobado creando los dos.
+
+Tres cosas rotas alrededor, arregladas de paso: `paymentLink()` sustituye las
+**tres** copias a mano de `${origin}/pay/${id}`; la ficha del cobro copiaba con
+`navigator.clipboard` a pelo, sin el respaldo de `execCommand` que necesita un
+navegador embebido; y el error de la pantalla **solo se pintaba en la rama del
+formulario**, así que `openRedsys()` podía fallar en silencio.
+
+### La vista previa de WhatsApp: no era culpa de Angular
+
+Dorel probó un `/pay/…` y no salió tarjeta. Su conclusión fue «si no se puede
+por ser Angular, pues es lo que hay», y **no era eso**: la cáscara ya llevaba
+etiquetas `og`, así que si el rastreador pidiera la página saldría al menos la
+genérica. Que no saliera **ninguna** señalaba a algo nuestro.
+
+⚠️ **Lo que probó no es lo que se sirve.** Hasta las **12:40 UTC de ese día**
+producción servía `og:image="assets/brand/logo-on-light.svg"`: **relativa y en
+SVG**, y WhatsApp no acepta ninguna de las dos. Leída desde `/pay/<id>` resuelve
+a `/pay/assets/brand/logo-on-light.svg`, que el catch-all contesta con **200
+text/html** y la aplicación dentro. Lo arregló `f52c526` el 16 de diciembre y
+tardó un día en llegar — por lo del cron de arriba.
+
+El bloque estaba además a **cuatro etiquetas donde el escaparate tiene doce**.
+Se completaron las seis que acompañan a la imagen más las dos de twitter, con
+las medidas **leídas del IHDR del PNG** (1200×630) y no copiadas.
+
+⚠️ **`og:url` NO se declara, y el guardia ahora lo IMPIDE.** Es el error natural
+de quien venga a completar el bloque: la cáscara es **un solo documento** para
+las cuatro rutas de cliente, así que una canónica fija apuntaría todos los
+enlaces de pago al mismo sitio — el rastreador la trata como canónica, pide ESA
+y lee su tarjeta. Cuando falta, Meta la infiere de la URL pedida.
+
+Lo que quedó **descartado con medición**, para que nadie lo vuelva a mirar:
+cloaking o WAF por user-agent (cuatro agentes reciben el mismo md5), reto de
+Cloudflare, redirecciones, `Content-Type`, compresión, `Range`, lentitud
+(0,040–0,053 s), tamaño y posición de las etiquetas, y `<head>` partido.
+
+Lo que **no se pudo cerrar**: si `facebookexternalhit` obedece
+`X-Robots-Tag: noindex` —la documentación de Meta no la menciona ni una vez y
+MDN la atribuye a Google, Yahoo y Bing—. Esa cabecera la pone **Firebase, no
+Cloudflare** (medido contra el `.web.app`), así que si algún día hay que
+acotarla, se hace en `firebase.json`. **No se tocó**: hoy es lo único que
+mantiene el backoffice fuera de Google.
+
+⚠️ **Y cómo se vuelve a probar, que importa el cómo.** WhatsApp cachea la
+previsualización **por URL** entre 7 y 30 días, así que la que ya falló no se
+recupera; y **la tarjeta la compone el móvil del REMITENTE antes de enviar**, no
+un servidor, así que enviar sin esperar al recuadro deja el mensaje sin ella
+para siempre. Para probar sin exponer ningún id de cobro vale
+`https://rentalcar.veltomobility.com/dashboard`: medido, **el mismo md5 y los
+mismos 13.121 bytes** que `/pay/<id>`.
+
 ## 2 ter. Qué hay sin subir y qué falta por desplegar
 
-⚠️ **A 1 de diciembre de 2026, al cerrar: NADA DE CÓDIGO, y esta vez incluye
-producción.** Los dos sitios de hosting publicados por el CI, y las reglas y las
-functions a mano.
+⚠️ **A 17 de diciembre de 2026, al cerrar: NADA DE CÓDIGO.** Las dos ramas en
+el mismo commit, los dos sitios de hosting de producción publicados **por el
+CI** —que es el único camino que purga Cloudflare— y desarrollo al día por los
+dos caminos. **No se tocaron functions, reglas ni índices en todo el día**, así
+que no hubo tandas ni orden de despliegue que respetar.
 
-⚠️ **Lo único que `master` no tiene es el commit de DOCUMENTACIÓN del cierre**
-—este mismo, con el repaso del día y los números remedidos—, que se queda en
-`develop` porque un merge es un despliegue y lo decide Dorel. No afecta a nada
-publicado: la documentación no viaja en el bundle. Se comprueba con
-`git log --oneline origin/master..origin/develop`, no leyendo esta línea.
+⚠️ **Y la lección del día va justo aquí, porque es donde se lee:** antes de dar
+por desplegado nada de producción, mira `git log origin/develop..develop` —lo
+que solo esté en el disco no existe— y después mide **el dominio propio** con
+`cf-cache-status` + `Age`, pidiendo `/` **y** `/index.html`, que son dos
+entradas de caché distintas y ese día servían dos aplicaciones diferentes.
+
+⚠️ **El 17 de diciembre también se mergeó el commit de cierre**, al revés que
+otras veces: Dorel pidió expresamente «sube a prod, lánzalo, despliega y
+actualiza todo». Así que las dos ramas acaban en el mismo sitio. Lo que no
+cambia es la regla: **un merge a `master` es un despliegue y lo decide él**.
+Se comprueba con `git log --oneline origin/master..origin/develop`, no leyendo
+esta línea.
+
+Lo que se desplegó a mano el **1 de diciembre**, que sigue vigente:
 
 - **Reglas de Firestore**, con `vehicleBlocks`, en los dos proyectos.
 - **Ocho functions por nombre y en cuatro tandas** —`publicVehicleDetail`,
