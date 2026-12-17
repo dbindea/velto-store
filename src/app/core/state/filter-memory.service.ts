@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { SessionMemoryService } from './session-memory.service';
 
 /**
  * Los filtros de una lista, recordados mientras dure la sesión.
@@ -15,6 +16,10 @@ import { Injectable } from '@angular/core';
  * sesión, el filtro dura lo que dura la jornada en esa pestaña y muere con
  * ella. Es la misma elección que `FormDraftService`, y por el mismo motivo.
  *
+ * ⚠️ **El almacenamiento en sí lo pone `SessionMemoryService`**, que es quien
+ * sabe qué hacer cuando no hay. Lo de aquí es lo que NO es genérico: el espacio
+ * de nombres `filtros:` y la fusión sobre el valor por defecto.
+ *
  * ⚠️ **Y NO se usa la URL**, que era la otra opción. La ficha de la reserva
  * vuelve con `router.navigate(['/reservations'])` en cuatro sitios, y la
  * edición y la creación en más: por la URL habría que tocar todas esas llamadas
@@ -29,6 +34,8 @@ import { Injectable } from '@angular/core';
  */
 @Injectable({ providedIn: 'root' })
 export class FilterMemoryService {
+  private readonly sesion = inject(SessionMemoryService);
+
   private clave(lista: string): string {
     return `filtros:${lista}`;
   }
@@ -40,48 +47,34 @@ export class FilterMemoryService {
    * disponible (modo privado) o si lo guardado no se puede interpretar.
    */
   leer<T extends object>(lista: string, porDefecto: T): T {
-    try {
-      const crudo = sessionStorage.getItem(this.clave(lista));
-      if (!crudo) return porDefecto;
-      const guardado = JSON.parse(crudo);
-      if (!guardado || typeof guardado !== 'object' || Array.isArray(guardado)) {
-        return porDefecto;
-      }
-      /**
-       * ⚠️ **Solo se aceptan las claves que `porDefecto` declara**, y además
-       * con su mismo tipo. Sin eso, un `sessionStorage` manipulado a mano o
-       * escrito por una versión anterior puede meter en el filtro un valor con
-       * la forma que le dé la gana — y lo que hay detrás es un `.filter()` que
-       * decide qué reservas ve el operador.
-       */
-      const resultado: Record<string, unknown> = { ...(porDefecto as Record<string, unknown>) };
-      for (const [k, v] of Object.entries(guardado)) {
-        const esperado = (porDefecto as Record<string, unknown>)[k];
-        if (esperado !== undefined && typeof v === typeof esperado) {
-          resultado[k] = v;
-        }
-      }
-      return resultado as T;
-    } catch {
+    const guardado = this.sesion.leer(this.clave(lista));
+    if (!guardado || typeof guardado !== 'object' || Array.isArray(guardado)) {
       return porDefecto;
     }
+    /**
+     * ⚠️ **Solo se aceptan las claves que `porDefecto` declara**, y además con
+     * su mismo tipo. Sin eso, un `sessionStorage` manipulado a mano o escrito
+     * por una versión anterior puede meter en el filtro un valor con la forma
+     * que le dé la gana — y lo que hay detrás es un `.filter()` que decide qué
+     * reservas ve el operador.
+     */
+    const resultado: Record<string, unknown> = { ...(porDefecto as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(guardado as Record<string, unknown>)) {
+      const esperado = (porDefecto as Record<string, unknown>)[k];
+      if (esperado !== undefined && typeof v === typeof esperado) {
+        resultado[k] = v;
+      }
+    }
+    return resultado as T;
   }
 
   /** Guarda el filtro. Un fallo de almacenamiento no puede tumbar la pantalla. */
   escribir(lista: string, valor: object): void {
-    try {
-      sessionStorage.setItem(this.clave(lista), JSON.stringify(valor));
-    } catch {
-      /* Modo privado o cuota llena: se pierde la memoria, no la lista. */
-    }
+    this.sesion.escribir(this.clave(lista), valor);
   }
 
   /** Olvida lo guardado. Lo llama «Quitar filtros». */
   olvidar(lista: string): void {
-    try {
-      sessionStorage.removeItem(this.clave(lista));
-    } catch {
-      /* Igual que arriba. */
-    }
+    this.sesion.olvidar(this.clave(lista));
   }
 }

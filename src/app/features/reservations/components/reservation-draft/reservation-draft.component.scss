@@ -29,32 +29,79 @@
 }
 
 /**
- * La banda de cabecera, con las variables del tema.
+ * El `<h2>` solo aporta el nivel de encabezado; lo que se ve es el botón.
+ *
+ * ⚠️ Un `<h2>` trae margen propio del navegador, y aquí partiría la banda del
+ * resto de la tarjeta dejando una franja del fondo por medio.
+ */
+.draft-heading {
+  margin: 0;
+}
+
+/**
+ * La banda de cabecera, con las variables del tema. Es además el botón que
+ * pliega: la zona pulsable es la banda entera, no el chevron.
  *
  * ⚠️ **`--bg-header` y `--text-header`, no `--bg-main`.** Aquél es el gris de
  * las superficies HUNDIDAS: con él la banda no se lee como cabecera, que es
  * justo lo que se corrigió en las cinco fichas el 24 de septiembre de 2026.
+ *
+ * ⚠️ **`font: inherit` y `border: 0`**: un `<button>` no hereda la familia ni
+ * el tamaño de letra, así que sin eso el rótulo saldría en la fuente del
+ * sistema y a 13,33 px — y con el borde y el fondo que el navegador le pone,
+ * que taparían la banda.
  */
 .draft-header {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  width: 100%;
   padding: 0.75rem 1rem;
   background: var(--bg-header);
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 
   i {
     font-size: 1rem;
     color: var(--icon-header);
   }
 
-  h2 {
-    margin: 0;
-    font-size: 0.875rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text-header);
+  /**
+   * ⚠️ **El tinte se SUPERPONE, no sustituye.** `--bg-hover` es translúcido y
+   * escrito como `background:` borraría la banda, que es el fallo que dejó doce
+   * botones con el relleno perdido al pasar el ratón.
+   */
+  &:hover {
+    background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
   }
+
+  // El foco de teclado hacia dentro: la banda llega al borde de la tarjeta y un
+  // contorno por fuera lo recortaría el `overflow: hidden` de `.draft`.
+  &:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+  }
+}
+
+.draft-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-header);
+}
+
+/**
+ * El chevron, pegado a la derecha.
+ *
+ * ⚠️ `margin-left: auto` sobre el último icono y no `justify-content:
+ * space-between` en el contenedor: con aquello el rótulo se separaría del
+ * portapapeles y los tres elementos quedarían repartidos por la banda.
+ */
+.draft-header > i:last-child {
+  margin-left: auto;
 }
 
 /**

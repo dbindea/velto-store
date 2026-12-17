@@ -1,202 +1,229 @@
 @if (datos(); as d) {
   <section class="draft">
-    <div class="draft-header">
-      <i class="pi pi-clipboard"></i>
-      <h2>{{ 'reservations.draft.title' | translate }}</h2>
-    </div>
-
-    <div class="draft-body">
-      <!-- Coche -->
-      <div class="draft-group">
-        <!--
-          ⚠️ `reservations.steps.vehicle` («Vehículo»), no `vehicles.title`
-          («Vehículos»): el rótulo encabeza UN coche, y el plural se lee como si
-          hubiera una lista debajo. Son las mismas tres palabras que los pasos
-          del asistente, que es justo lo que este bloque resume.
-        -->
-        <h3 class="draft-group-title">{{ 'reservations.steps.vehicle' | translate }}</h3>
-        <p class="value-strong">{{ d.vehicleName }}</p>
-        <div class="info-row">
-          <span class="label">{{ 'vehicles.fields.plateNumber' | translate }}</span>
-          <span class="value mono">{{ d.plateNumber }}</span>
-        </div>
-        @if (d.acrissCode) {
-          <div class="info-row">
-            <span class="label">{{ 'vehicles.fields.acrissCode' | translate }}</span>
-            <span class="value mono">{{ d.acrissCode }}</span>
-          </div>
-        }
-        <div class="info-row">
-          <span class="label">{{ 'vehicles.fields.fuelType' | translate }}</span>
-          <span class="value">{{ d.fuelLabel }}</span>
-        </div>
-        <div class="info-row">
-          <span class="label">{{ 'vehicles.fields.transmission' | translate }}</span>
-          <span class="value">{{ d.transmissionLabel }}</span>
-        </div>
-        <!--
-          ⚠️ El kilometraje se PACTA o no se cobra: se congela en el snapshot y
-          el cargo de la devolución lo lee de ahí sin respaldo al vehículo. Si
-          no está, no se enseña — y eso significa que no se pactó.
-        -->
-        @if (d.includedKmPerDay) {
-          <div class="info-row">
-            <span class="label">{{ 'vehicles.pricing.includedKmPerDay' | translate }}</span>
-            <span class="value">{{ d.includedKmPerDay | number }} km</span>
-          </div>
-        }
-        @if (d.extraKmPrice) {
-          <div class="info-row">
-            <span class="label">{{ 'vehicles.pricing.extraKmPrice' | translate }}</span>
-            <span class="value">{{ d.extraKmPrice | number:'1.2-2' }} €</span>
-          </div>
-        }
-      </div>
-
-      <!-- Fechas y lugares -->
-      <div class="draft-group">
-        <h3 class="draft-group-title">{{ 'reservations.steps.dates' | translate }}</h3>
-        <div class="info-row">
-          <span class="label">{{ 'reservations.fields.pickupDate' | translate }}</span>
-          <span class="value">{{ d.pickupAt | date:'dd/MM/yyyy HH:mm' }}</span>
-        </div>
-        <div class="info-row">
-          <span class="label">{{ 'reservations.fields.returnDate' | translate }}</span>
-          <span class="value">{{ d.returnAt | date:'dd/MM/yyyy HH:mm' }}</span>
-        </div>
-        <!--
-          ⚠️ `reservations.fields.totalDays` es «días», un SUFIJO, no un
-          rótulo: puesto como etiqueta se leía «días … 4». El nombre de la cosa
-          es `duration`, que ya existe en los tres idiomas.
-        -->
-        <div class="info-row">
-          <span class="label">{{ 'reservations.fields.duration' | translate }}</span>
-          <span class="value value-strong">
-            {{ d.totalDays }}
-            {{ (d.totalDays === 1 ? 'reservations.fields.totalDay' : 'reservations.fields.totalDays') | translate }}
-          </span>
-        </div>
-        @if (d.pickupLocation) {
-          <div class="info-row">
-            <span class="label">{{ 'reservations.fields.pickupLocation' | translate }}</span>
-            <span class="value">{{ d.pickupLocation }}</span>
-          </div>
-        }
-        @if (d.returnLocation) {
-          <div class="info-row">
-            <span class="label">{{ 'reservations.fields.returnLocation' | translate }}</span>
-            <span class="value">{{ d.returnLocation }}</span>
-          </div>
-        }
-      </div>
-
-      <!-- Precio -->
-      <div class="draft-group draft-group--price">
-        <!--
-          ⚠️ No `reservations.pricing.finalPrice` («Precio total»): esa misma
-          frase es la fila del total tres líneas más abajo, y el rótulo de un
-          grupo que repite el de una de sus filas se lee como si el grupo entero
-          fuera esa fila.
-        -->
-        <h3 class="draft-group-title">{{ 'reservations.pricing.title' | translate }}</h3>
-        <div class="info-row">
-          <span class="label">{{ 'reservations.pricing.basePrice' | translate }}</span>
-          <span class="value">{{ d.tariffPrice | number:'1.2-2' }} €</span>
-        </div>
-        <!--
-          ⚠️ El descuento de fidelidad solo se enseña si de verdad resta. Un
-          precio acordado a mano lo DEROGA —no se apila sobre él—, y entonces
-          `loyaltyDiscount` es 0: pintar «Descuento 0,00 €» diría que el cliente
-          tiene un descuento que no se le está aplicando.
-        -->
-        @if (d.loyaltyDiscount < 0) {
-          <div class="info-row discount">
-            <span class="label">
-              {{ 'reservations.pricing.loyaltyDiscount' | translate }}
-              ({{ d.loyaltyDiscountPercent }} %)
-            </span>
-            <span class="value">{{ d.loyaltyDiscount | number:'1.2-2' }} €</span>
-          </div>
-        }
-        @if (d.priceOverridden && d.manualAdjustment !== 0) {
-          <div class="info-row">
-            <span class="label">{{ 'reservations.pricing.manualAdjustment' | translate }}</span>
-            <span class="value">{{ d.manualAdjustment | number:'1.2-2' }} €</span>
-          </div>
-        }
-        <div class="info-row">
-          <span class="label">{{ 'reservations.pricing.netPrice' | translate }}</span>
-          <span class="value">{{ d.netPrice | number:'1.2-2' }} €</span>
-        </div>
-        <!--
-          ⚠️ **Sin IVA no se nombra el impuesto**, ni con un 0 %. Es la misma
-          regla que `chargesVat()` aplica en los tres documentos: un «IVA 0 %»
-          impreso se lee como que algo falló al calcularlo.
-        -->
-        @if (d.vatPercent > 0) {
-          <div class="info-row">
-            <span class="label">{{ 'reservations.pricing.vat' | translate }} ({{ d.vatPercent }} %)</span>
-            <span class="value">{{ d.vatAmount | number:'1.2-2' }} €</span>
-          </div>
-        } @else {
-          <div class="info-row">
-            <span class="label">{{ 'reservations.pricing.vatExemptTag' | translate }}</span>
-            <span class="value">—</span>
-          </div>
-        }
-        <div class="info-row total">
-          <span class="label">{{ 'reservations.pricing.finalPrice' | translate }}</span>
-          <span class="value">{{ d.finalPrice | number:'1.2-2' }} €</span>
-        </div>
-        <!--
-          A domicilio va en su propia línea y NO suma al total del alquiler: eso
-          es lo que vale el coche y la base del reparto con su dueño.
-        -->
-        @if (d.deliveryGross > 0) {
-          <div class="info-row">
-            <span class="label">{{ 'reservations.delivery.total' | translate }}</span>
-            <span class="value">{{ d.deliveryGross | number:'1.2-2' }} €</span>
-          </div>
-        }
-        <!--
-          ⚠️ Una señal de 0 es «no se solicita», no una deuda de cero euros:
-          la reserva nace confirmada. Pintar «0,00 €» aquí contaría lo mismo que
-          la ficha contaba mal antes de `reservationStatusAfterInitialChange()`.
-        -->
-        <div class="info-row">
-          <span class="label">{{ 'reservations.pricing.initialPayment' | translate }}</span>
-          <span class="value">
-            @if (d.initialPayment > 0) {
-              {{ d.initialPayment | number:'1.2-2' }} €
-            } @else {
-              {{ 'reservations.initialPayment.waived' | translate }}
-            }
-          </span>
-        </div>
-        <div class="info-row">
-          <span class="label">{{ 'reservations.pricing.remainingPayment' | translate }}</span>
-          <span class="value">{{ d.remainingPayment | number:'1.2-2' }} €</span>
-        </div>
-        <div class="info-row">
-          <span class="label">{{ 'reservations.pricing.deposit' | translate }}</span>
-          <span class="value">
-            @if (d.depositWaived) {
-              {{ 'reservations.depositStatus.waived' | translate }}
-            } @else {
-              {{ d.deposit | number:'1.2-2' }} €
-            }
-          </span>
-        </div>
-      </div>
-    </div>
-
     <!--
-      ⚠️ **El aviso no es una cortesía: el total de arriba PUEDE cambiar.** El
-      descuento de fidelidad sale del cliente, que es justo lo que falta por
-      elegir. Sin esta línea, el operador dicta por teléfono una cifra que la
-      pantalla siguiente puede bajar — y un precio que se da y luego cambia es
-      peor que no haberlo dado.
+      LA CABECERA ES EL BOTÓN DE PLEGAR, y la banda entera es la zona pulsable:
+      con el pulgar, un chevron de 14 px en la esquina no se acierta. Es la misma
+      razón por la que el aspa de los campos mide 44 px y se dibuja 18.
+
+      ⚠️ **El `<h2>` ENVUELVE al botón, no al revés.** El contenido de un
+      `<button>` es contenido de frase, y un encabezado no lo es: con el `<h2>`
+      dentro el HTML deja de ser válido. Envolviéndolo se conserva el esquema del
+      documento y el botón se queda con su texto como nombre accesible, que es el
+      patrón de acordeón de ARIA.
+
+      ⚠️ **Y el chevron sigue la convención de la casa: abajo abierto, derecha
+      cerrado** — la misma que `.money-detail-toggle` en la ficha de la reserva.
+      Dos plegables de la misma pantalla que apuntaran al revés harían dudar de
+      los dos. El estado lo canta `aria-expanded`, así que no hace falta añadir
+      un «Plegar» que además sustituiría al título como nombre del botón.
     -->
-    <p class="draft-note">{{ 'reservations.draft.beforeClient' | translate }}</p>
+    <h2 class="draft-heading">
+      <button
+        type="button"
+        class="draft-header"
+        [attr.aria-expanded]="!plegado()"
+        aria-controls="datos-reserva"
+        (click)="alternar()">
+        <i class="pi pi-clipboard" aria-hidden="true"></i>
+        <span class="draft-title">{{ 'reservations.draft.title' | translate }}</span>
+        <i class="pi" [ngClass]="plegado() ? 'pi-chevron-right' : 'pi-chevron-down'" aria-hidden="true"></i>
+      </button>
+    </h2>
+
+    @if (!plegado()) {
+      <div class="draft-body" id="datos-reserva">
+        <!-- Coche -->
+        <div class="draft-group">
+          <!--
+            ⚠️ `reservations.steps.vehicle` («Vehículo»), no `vehicles.title`
+            («Vehículos»): el rótulo encabeza UN coche, y el plural se lee como si
+            hubiera una lista debajo. Son las mismas tres palabras que los pasos
+            del asistente, que es justo lo que este bloque resume.
+          -->
+          <h3 class="draft-group-title">{{ 'reservations.steps.vehicle' | translate }}</h3>
+          <p class="value-strong">{{ d.vehicleName }}</p>
+          <div class="info-row">
+            <span class="label">{{ 'vehicles.fields.plateNumber' | translate }}</span>
+            <span class="value mono">{{ d.plateNumber }}</span>
+          </div>
+          @if (d.acrissCode) {
+            <div class="info-row">
+              <span class="label">{{ 'vehicles.fields.acrissCode' | translate }}</span>
+              <span class="value mono">{{ d.acrissCode }}</span>
+            </div>
+          }
+          <div class="info-row">
+            <span class="label">{{ 'vehicles.fields.fuelType' | translate }}</span>
+            <span class="value">{{ d.fuelLabel }}</span>
+          </div>
+          <div class="info-row">
+            <span class="label">{{ 'vehicles.fields.transmission' | translate }}</span>
+            <span class="value">{{ d.transmissionLabel }}</span>
+          </div>
+          <!--
+            ⚠️ El kilometraje se PACTA o no se cobra: se congela en el snapshot y
+            el cargo de la devolución lo lee de ahí sin respaldo al vehículo. Si
+            no está, no se enseña — y eso significa que no se pactó.
+          -->
+          @if (d.includedKmPerDay) {
+            <div class="info-row">
+              <span class="label">{{ 'vehicles.pricing.includedKmPerDay' | translate }}</span>
+              <span class="value">{{ d.includedKmPerDay | number }} km</span>
+            </div>
+          }
+          @if (d.extraKmPrice) {
+            <div class="info-row">
+              <span class="label">{{ 'vehicles.pricing.extraKmPrice' | translate }}</span>
+              <span class="value">{{ d.extraKmPrice | number:'1.2-2' }} €</span>
+            </div>
+          }
+        </div>
+
+        <!-- Fechas y lugares -->
+        <div class="draft-group">
+          <h3 class="draft-group-title">{{ 'reservations.steps.dates' | translate }}</h3>
+          <div class="info-row">
+            <span class="label">{{ 'reservations.fields.pickupDate' | translate }}</span>
+            <span class="value">{{ d.pickupAt | date:'dd/MM/yyyy HH:mm' }}</span>
+          </div>
+          <div class="info-row">
+            <span class="label">{{ 'reservations.fields.returnDate' | translate }}</span>
+            <span class="value">{{ d.returnAt | date:'dd/MM/yyyy HH:mm' }}</span>
+          </div>
+          <!--
+            ⚠️ `reservations.fields.totalDays` es «días», un SUFIJO, no un
+            rótulo: puesto como etiqueta se leía «días … 4». El nombre de la cosa
+            es `duration`, que ya existe en los tres idiomas.
+          -->
+          <div class="info-row">
+            <span class="label">{{ 'reservations.fields.duration' | translate }}</span>
+            <span class="value value-strong">
+              {{ d.totalDays }}
+              {{ (d.totalDays === 1 ? 'reservations.fields.totalDay' : 'reservations.fields.totalDays') | translate }}
+            </span>
+          </div>
+          @if (d.pickupLocation) {
+            <div class="info-row">
+              <span class="label">{{ 'reservations.fields.pickupLocation' | translate }}</span>
+              <span class="value">{{ d.pickupLocation }}</span>
+            </div>
+          }
+          @if (d.returnLocation) {
+            <div class="info-row">
+              <span class="label">{{ 'reservations.fields.returnLocation' | translate }}</span>
+              <span class="value">{{ d.returnLocation }}</span>
+            </div>
+          }
+        </div>
+
+        <!-- Precio -->
+        <div class="draft-group draft-group--price">
+          <!--
+            ⚠️ No `reservations.pricing.finalPrice` («Precio total»): esa misma
+            frase es la fila del total tres líneas más abajo, y el rótulo de un
+            grupo que repite el de una de sus filas se lee como si el grupo entero
+            fuera esa fila.
+          -->
+          <h3 class="draft-group-title">{{ 'reservations.pricing.title' | translate }}</h3>
+          <div class="info-row">
+            <span class="label">{{ 'reservations.pricing.basePrice' | translate }}</span>
+            <span class="value">{{ d.tariffPrice | number:'1.2-2' }} €</span>
+          </div>
+          <!--
+            ⚠️ El descuento de fidelidad solo se enseña si de verdad resta. Un
+            precio acordado a mano lo DEROGA —no se apila sobre él—, y entonces
+            `loyaltyDiscount` es 0: pintar «Descuento 0,00 €» diría que el cliente
+            tiene un descuento que no se le está aplicando.
+          -->
+          @if (d.loyaltyDiscount < 0) {
+            <div class="info-row discount">
+              <span class="label">
+                {{ 'reservations.pricing.loyaltyDiscount' | translate }}
+                ({{ d.loyaltyDiscountPercent }} %)
+              </span>
+              <span class="value">{{ d.loyaltyDiscount | number:'1.2-2' }} €</span>
+            </div>
+          }
+          @if (d.priceOverridden && d.manualAdjustment !== 0) {
+            <div class="info-row">
+              <span class="label">{{ 'reservations.pricing.manualAdjustment' | translate }}</span>
+              <span class="value">{{ d.manualAdjustment | number:'1.2-2' }} €</span>
+            </div>
+          }
+          <div class="info-row">
+            <span class="label">{{ 'reservations.pricing.netPrice' | translate }}</span>
+            <span class="value">{{ d.netPrice | number:'1.2-2' }} €</span>
+          </div>
+          <!--
+            ⚠️ **Sin IVA no se nombra el impuesto**, ni con un 0 %. Es la misma
+            regla que `chargesVat()` aplica en los tres documentos: un «IVA 0 %»
+            impreso se lee como que algo falló al calcularlo.
+          -->
+          @if (d.vatPercent > 0) {
+            <div class="info-row">
+              <span class="label">{{ 'reservations.pricing.vat' | translate }} ({{ d.vatPercent }} %)</span>
+              <span class="value">{{ d.vatAmount | number:'1.2-2' }} €</span>
+            </div>
+          } @else {
+            <div class="info-row">
+              <span class="label">{{ 'reservations.pricing.vatExemptTag' | translate }}</span>
+              <span class="value">—</span>
+            </div>
+          }
+          <div class="info-row total">
+            <span class="label">{{ 'reservations.pricing.finalPrice' | translate }}</span>
+            <span class="value">{{ d.finalPrice | number:'1.2-2' }} €</span>
+          </div>
+          <!--
+            A domicilio va en su propia línea y NO suma al total del alquiler: eso
+            es lo que vale el coche y la base del reparto con su dueño.
+          -->
+          @if (d.deliveryGross > 0) {
+            <div class="info-row">
+              <span class="label">{{ 'reservations.delivery.total' | translate }}</span>
+              <span class="value">{{ d.deliveryGross | number:'1.2-2' }} €</span>
+            </div>
+          }
+          <!--
+            ⚠️ Una señal de 0 es «no se solicita», no una deuda de cero euros:
+            la reserva nace confirmada. Pintar «0,00 €» aquí contaría lo mismo que
+            la ficha contaba mal antes de `reservationStatusAfterInitialChange()`.
+          -->
+          <div class="info-row">
+            <span class="label">{{ 'reservations.pricing.initialPayment' | translate }}</span>
+            <span class="value">
+              @if (d.initialPayment > 0) {
+                {{ d.initialPayment | number:'1.2-2' }} €
+              } @else {
+                {{ 'reservations.initialPayment.waived' | translate }}
+              }
+            </span>
+          </div>
+          <div class="info-row">
+            <span class="label">{{ 'reservations.pricing.remainingPayment' | translate }}</span>
+            <span class="value">{{ d.remainingPayment | number:'1.2-2' }} €</span>
+          </div>
+          <div class="info-row">
+            <span class="label">{{ 'reservations.pricing.deposit' | translate }}</span>
+            <span class="value">
+              @if (d.depositWaived) {
+                {{ 'reservations.depositStatus.waived' | translate }}
+              } @else {
+                {{ d.deposit | number:'1.2-2' }} €
+              }
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!--
+        ⚠️ **El aviso no es una cortesía: el total de arriba PUEDE cambiar.** El
+        descuento de fidelidad sale del cliente, que es justo lo que falta por
+        elegir. Sin esta línea, el operador dicta por teléfono una cifra que la
+        pantalla siguiente puede bajar — y un precio que se da y luego cambia es
+        peor que no haberlo dado.
+      -->
+      <p class="draft-note">{{ 'reservations.draft.beforeClient' | translate }}</p>
+    }
   </section>
 }
