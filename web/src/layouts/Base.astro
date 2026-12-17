@@ -460,8 +460,8 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
           pega un salto al pintar.
         */}
         <a class="cab__logo" href="/" aria-label="Velto, inicio">
-          <img src="/brand/logo-on-light.svg" alt="Velto" class="cab__logo--claro" width="185" height="51" />
-          <img src="/brand/logo-on-dark.svg" alt="Velto" class="cab__logo--oscuro" width="185" height="51" />
+          <img src="/brand/logo-on-light.svg" alt="Velto" class="cab__logo--claro" width="200" height="55" />
+          <img src="/brand/logo-on-dark.svg" alt="Velto" class="cab__logo--oscuro" width="200" height="55" />
         </a>
 
         {/*
@@ -576,14 +576,15 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
         <div class="pie__rejilla">
           <div class="pie__marca">
             {/*
-              ⚠️ **Los atributos valen lo mismo que los de la cabecera.** Son
-              los que reservan el hueco antes de que cargue el SVG; si no
-              cuadran con lo que luego pone el CSS, el pie pega un salto al
-              pintar. Medido el 3 de octubre de 2026: aquí el logo salía a
-              120×31 y en la cabecera a 160×44, o sea tres cuartos de tamaño en
-              la misma pantalla.
+              ⚠️ **Los atributos son los del PIE, que desde el 17 de diciembre
+              de 2026 es un 60 % mayor que el de la cabecera** (296 contra
+              200). Aquí ponía que valían lo mismo que arriba, y dejó de ser
+              cierto el día que Dorel pidió agrandarlo. Son los que reservan el
+              hueco antes de que cargue el SVG: si no cuadran con lo que luego
+              pone el CSS, el pie pega un salto al pintar. Y van en la
+              proporción de verdad del SVG, 300×82.
             */}
-            <img src="/brand/logo-on-dark.svg" alt="Velto" width="185" height="51" />
+            <img src="/brand/logo-on-dark.svg" alt="Velto" width="296" height="81" />
             {/*
               ⚠️ **Aquí ponía «seguro a todo riesgo», y va en TODAS las
               páginas.** La cláusula 13 dice que el coche lleva la
@@ -702,15 +703,15 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
         </div>
 
         {/*
-          ⚠️ **Un solo dominio, `veltomobility.com`.** Aquí se nombraban los
-          dos, y Dorel lo cortó el 2 de octubre de 2026: qué se hace con
-          `veltorent.com` —una landing, o soltar el dominio— está sin decidir,
-          y mientras tanto nombrarlo solo reparte la marca. Si algún día vuelve
-          a servir contenido, lo que hay que mirar primero es la canónica de
-          arriba, no esta línea.
+          ⚠️ **Ni un dominio.** Aquí se nombraban los dos; Dorel dejó solo
+          `veltomobility.com` el 2 de octubre de 2026 —qué se hace con
+          `veltorent.com` sigue sin decidir— y el 17 de diciembre quitó también
+          ese: nombrar el propio dominio dentro de la propia web no le dice
+          nada a nadie. El sitio canónico se declara arriba, en el `<link
+          rel="canonical">`, que es donde eso cuenta de verdad.
         */}
         <div class="pie__cierre">
-          <span>© {anio} Velto Mobility · veltomobility.com</span>
+          <span>© {anio} Velto Mobility</span>
           <span>Precios en euros, IVA incluido</span>
         </div>
       </div>
@@ -802,20 +803,49 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
       .cab__logo { flex: none; }
 
       /*
-       * ⚠️ **La marca mide lo mismo arriba y abajo, y se declara UNA vez.**
-       * El logo del pie salía a 120 px contra los 185 de la cabecera, así que
-       * al recorrer la página la marca se encogía a dos tercios al llegar
-       * abajo. Medido el 3 de octubre de 2026.
-       *
        * ⚠️ **Y solo el ancho: la altura va `auto`.** El SVG mide 300×82, o sea
        * una proporción de 3,66; los atributos de la cabecera decían 185×48,
        * que es 3,85, así que el navegador lo **achataba un 5 %** en escritorio
        * —en móvil no se veía porque ahí ya había un `height: auto`—. Los
        * atributos siguen haciendo falta para reservar el hueco antes de que
-       * cargue el SVG, pero ahora cuadran con la proporción de verdad.
+       * cargue el SVG, así que al mover un ancho de aquí hay que mover el
+       * atributo del `<img>` en la misma pasada, o el pie pega un salto al
+       * pintar.
+       *
+       * ⚠️ **185 → 200 el 17 de diciembre de 2026**, a petición de Dorel («un
+       * poco más, entre un 5 y un 10 %»). En escritorio sobra sitio; el que
+       * manda es el de móvil, que está topado por la fila — ver más abajo.
        */
-      .cab__logo img,
-      .pie__marca img { width: 185px; height: auto; }
+      .cab__logo img { width: 200px; height: auto; }
+
+      /*
+       * ⚠️ **El logo del pie es MÁS GRANDE que el de la cabecera, y es una
+       * decisión tomada, no un descuido.** Aquí ponía que «la marca mide lo
+       * mismo arriba y abajo, y se declara UNA vez» —el del pie salía a 120
+       * contra 185, así que al recorrer la página la marca se encogía a dos
+       * tercios al llegar abajo—. Dorel lo pidió un **60 % mayor** el 17 de
+       * diciembre de 2026, y tiene su motivo: arriba el logo comparte una fila
+       * de 335 px con el teléfono, el tema y el menú, y abajo tiene una
+       * columna para él solo sobre un fondo negro que le da aire de sobra.
+       *
+       * ⚠️ Lo que NO puede volver es que el del pie sea el pequeño. Y va
+       * declarado aquí, junto al de la cabecera, para que el override de móvil
+       * —que vive más abajo— gane por orden: las dos reglas miden (0,1,1).
+       *
+       * ⚠️ **El 60 % solo se cumple entero en el MÓVIL, y la regla de verdad
+       * es «296 px, o el ancho de su columna si es menor».** Lo gobierna el
+       * `max-width: 100%`, y sin él el logo se sale de su carril. Medido el 17
+       * de diciembre de 2026: **256 px a 390** (la columna es la página
+       * entera), **251 a 1280** (la de marca es 1,4fr de cinco) y **204 a
+       * 768**, donde el `auto-fit` mete tres columnas de 204. O sea que en
+       * tableta se queda en un +10 %.
+       *
+       * ⚠️ **Y se decidió NO tocar la rejilla para arreglarlo.** Subir el
+       * mínimo del `auto-fit` daría dos columnas anchas y el logo entero, pero
+       * también un pie **más alto** — y la otra mitad de lo que Dorel pidió
+       * ese día era justo lo contrario: menos espacio negro.
+       */
+      .pie__marca img { width: 296px; max-width: 100%; height: auto; }
       /* Un logo por tema: el isotipo va en negativo sobre fondo oscuro. */
       [data-theme='light'] .cab__logo--oscuro,
       [data-theme='dark'] .cab__logo--claro { display: none; }
@@ -1105,10 +1135,21 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
        * `width`/`height` del HTML son los que reservan el hueco antes de que
        * cargue el SVG; tocando los dos a mano se pierde esa proporción y la
        * cabecera pega un salto al pintar.
+       *
+       * ⚠️ **160 → 168 el 17 de diciembre de 2026, y ese 5 % es el TECHO.**
+       * Dorel pidió entre un 5 y un 10 %, y aquí no caben los dos: medido a
+       * 390 px con la barra de desplazamiento puesta, la fila tiene **335 px**
+       * y el logo solo puede crecer hasta chocar con el teléfono —acciones 96,
+       * menú 44 y dos huecos de 12—. Con 168 quedan **3 px**; con 176 son 340
+       * y el botón del menú se cae a una segunda fila él solo, que es justo lo
+       * que este menú vino a ahorrar. En escritorio sí cabe el 8 %.
        */
       @media (max-width: 479px) {
-        .cab__logo img,
-        .pie__marca img { width: 160px; height: auto; }
+        .cab__logo img { width: 168px; height: auto; }
+        /* El 60 % del pie, sobre los 160 de móvil. Aquí no hay fila que
+           compartir: lo único que lo topa es el ancho de la columna, y por eso
+           lleva `max-width: 100%` arriba. */
+        .pie__marca img { width: 256px; height: auto; }
 
         .cab__acciones { margin-left: auto; gap: var(--sp-2); }
         .cab__acciones .btn { padding-inline: var(--sp-4); }
@@ -1136,10 +1177,24 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
 
       /* ---- Pie ---- */
 
+      /*
+       * ⚠️ **El pie empieza 32 px arriba y no 64, y el motivo solo se ve en
+       * tema OSCURO: ahí el fondo de la página y el del pie son el mismo
+       * negro, así que no hay frontera.** Medido a 390 px el 17 de diciembre
+       * de 2026: sobre el logo había **128 px** de negro —los 64 del
+       * `padding-bottom` de `.seccion` más los 64 de aquí— y debajo 20 hasta
+       * el texto. Dorel lo contó como «mucho espacio negro y el logo muy
+       * pequeño», que son las dos mitades del mismo efecto.
+       *
+       * ⚠️ **Y el aire del logo es simétrico: 32 arriba y 32 abajo**, que es
+       * lo que pidió. Lo que queda por encima es el `padding-bottom` de la
+       * sección, que es espacio del CONTENIDO y lo comparten todas las
+       * páginas — no se toca desde aquí.
+       */
       .pie {
         background: var(--velto-black);
         color: var(--gray-300);
-        padding-block: var(--sp-16) var(--sp-8);
+        padding-block: var(--sp-8);
         font-size: var(--fs-small);
       }
 
@@ -1170,14 +1225,10 @@ const tel = EMPRESA.telefono.replace(/\s/g, '');
       }
 
       .pie__marca { max-width: 34ch; }
-      /*
-       * ⚠️ **El mismo ancho que la cabecera, y por el mismo camino.** El logo
-       * del pie medía 120 px contra los 185 de arriba: en una página que se
-       * recorre de un tirón, la marca se encogía a la mitad al llegar abajo.
-       * Solo el ancho —la altura va `auto`— por lo mismo que arriba: tocando
-       * los dos a mano se pierde la proporción del SVG.
-       */
-      .pie__marca img { margin-bottom: var(--sp-5); }
+      /* El mismo aire que lleva encima (`padding-block` del pie): el logo
+         queda centrado entre lo de arriba y lo que viene debajo. El ANCHO se
+         declara junto al de la cabecera, no aquí — ver allí el porqué. */
+      .pie__marca img { margin-bottom: var(--sp-8); display: block; }
       .pie__marca p { color: var(--gray-400); margin-bottom: var(--sp-5); }
 
       .pie__datos { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }

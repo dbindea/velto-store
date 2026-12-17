@@ -607,7 +607,29 @@ import { ORDENES } from '../lib/resultados';
    * El buscador es una tarjeta oscura y aquí no monta sobre ningún corte, así
    * que el aire se lo pone la página. Sin esto queda pegado a la entradilla.
    */
-  .buscador-hueco { margin: var(--sp-8) 0 var(--sp-10); }
+  /*
+   * ⚠️ **La separación la pone un `gap`, no un margen del formulario**, y es
+   * lo que hace que valga para los dos estados. Plegado, el buscador está
+   * `hidden` —o sea `display: none`— y entonces no es un elemento de la
+   * rejilla: no hay hueco fantasma debajo de la píldora. Desplegado, los 16 px
+   * aparecen solos. Con un `margin-top` en el formulario habría que apagarlo
+   * al plegar, que es una segunda regla que acordarse de mantener.
+   *
+   * Medido el 17 de diciembre de 2026, que es cuando lo señaló Dorel: al
+   * pulsar «Cambiar», la píldora y la tarjeta se tocaban a **0 px**.
+   *
+   * ⚠️ **Y la columna va `minmax(0, 1fr)`, nunca `auto`.** Una rejilla sin
+   * columnas declaradas crea una de `auto`, que es `max-content`: el resumen
+   * lleva `white-space: nowrap`, así que la píldora pasó de 350 px a **400** y
+   * la página entera se desbordó a lo ancho. Es la misma trampa que ya midió
+   * el calendario del backoffice.
+   */
+  .buscador-hueco {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-4);
+    margin: var(--sp-8) 0 var(--sp-10);
+  }
 
   /*
    * NO HABER ENCONTRADO NADA
