@@ -81,6 +81,39 @@ for (const relativo of FICHEROS) {
           'una ruta relativa no la resuelve el rastreador que compone la previsualización'
       );
     }
+
+    /*
+     * ⚠️ **Y las que acompañan a la imagen, que es la mitad que faltaba.** El
+     * bloque tenía CUATRO etiquetas donde el escaparate tiene doce, y el
+     * propio repositorio sabe por aquel lado que la que falte puede costar la
+     * tarjeta entera: `web/src/layouts/Base.astro` dice de `og:image:secure_url`
+     * que «algunos rastreadores leen esta y no `og:image`, y la que no esté se
+     * queda sin tarjeta». Se exigen aquí porque son estáticas: si alguien las
+     * borra, nada más en el proyecto se entera — ni el build, ni los tipos, ni
+     * un test. Solo se vería pegando un enlace en un chat.
+     */
+    for (const etiqueta of ['og:title', 'og:description', 'og:image:secure_url', 'og:image:width', 'og:image:height']) {
+      if (!sinComentarios.includes(`"${etiqueta}"`)) {
+        fallos.push(
+          `${relativo}: falta la etiqueta ${etiqueta} — sin ella la previsualización ` +
+            'de WhatsApp puede salir degradada o no salir'
+        );
+      }
+    }
+
+    /*
+     * ⚠️ **`og:url` tiene que seguir SIN estar.** Este fichero es el mismo
+     * documento para los dos entornos y para las cuatro rutas de cliente, así
+     * que una canónica fija mandaría todos los enlaces de pago a la misma
+     * dirección: el rastreador la trata como canónica, pide ESA y lee su
+     * tarjeta. Es el error natural de quien venga a «completar» el bloque.
+     */
+    if (sinComentarios.includes('"og:url"')) {
+      fallos.push(
+        `${relativo}: og:url NO puede declararse aquí — la cáscara es un solo documento ` +
+          'para las cuatro rutas de cliente, y una canónica fija las apunta a todas al mismo sitio'
+      );
+    }
   }
 }
 

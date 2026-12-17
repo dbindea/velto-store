@@ -88,6 +88,37 @@
       logotipo actualiza también esta tarjeta.
     -->
     <meta property="og:image" content="https://veltomobility.com/brand/og.png" />
+    <!--
+      ⚠️ **Las seis de abajo son ADITIVAS y entraron el 17 de diciembre de 2026
+      porque la tarjeta no salía.** El bloque tenía CUATRO etiquetas donde el
+      escaparate tiene doce, y lo que el repositorio ya sabía por aquel lado es
+      que la que falte puede costar la tarjeta entera y no solo la foto: la
+      nota de `web/src/layouts/Base.astro` dice de `og:image:secure_url` que
+      «algunos rastreadores leen esta y no `og:image`, y la que no esté se
+      queda sin tarjeta», y de las medidas que sin ellas el rastreador tiene
+      que descargar la imagen para decidir el tamaño «y si tarda, la enseña
+      pequeña».
+
+      ⚠️ **Las medidas están MEDIDAS, no copiadas**: la cabecera IHDR del PNG
+      servido dice 1200×630. Un valor inventado aquí es peor que no ponerlo,
+      porque el rastreador se lo cree y recorta.
+
+      ⚠️ **Y `og:url` NO se añade, a propósito.** Este fichero es el MISMO
+      documento para los dos entornos y para las cuatro rutas de cliente
+      —`/pay/`, `/sign-contract/`, `/d/` y `/v/`—, así que una canónica fija
+      mandaría a TODOS los enlaces de pago a la misma dirección: el rastreador
+      la trata como canónica, vuelve a pedir ESA y lee su tarjeta. Meta la
+      infiere de la URL pedida cuando falta, que es justo lo que aquí interesa.
+    -->
+    <meta property="og:site_name" content="VELTO MOBILITY" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:image:secure_url" content="https://veltomobility.com/brand/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="VELTO MOBILITY" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://veltomobility.com/brand/og.png" />
 
     <!--
       ⚠️ **El tema se aplica ANTES de que baje una sola línea de CSS.**
