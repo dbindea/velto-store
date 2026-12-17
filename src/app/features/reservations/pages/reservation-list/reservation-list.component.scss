@@ -113,6 +113,29 @@
   }
 }
 
+/**
+ * La pareja que se queda al lado también en móvil: estado + estado de pago, y
+ * desde + hasta. Lo que cabe en media pantalla se queda en media pantalla.
+ *
+ * ⚠️ **Lleva la clase base repetida a propósito.** `.filter-row--pair` solo
+ * mide (0,2,0) con el atributo de encapsulación, igual que `.filter-row`, así
+ * que su media query ganaría **por orden** y no por peso: bastaría que alguien
+ * moviera este bloque arriba para que dejara de aplicarse sin que nada fallara.
+ * Con la clase base delante son (0,3,0) y gana siempre. Es la lección de los
+ * tres `.btn-secondary` del mismo fichero.
+ *
+ * ⚠️ **Y el hueco baja a 0,5 rem**, que es lo que pidió Dorel al decir
+ * «quitando el espacio»: a 390 px cada columna se queda en 175 px y un campo de
+ * fecha necesita 46 de relleno —12 a la izquierda y los 2 rem que el calendario
+ * propio reserva a la derecha— antes de empezar a escribir «dd/mm/aaaa».
+ */
+.filter-row.filter-row--pair {
+  @media (max-width: 480px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+}
+
 .filter {
   display: flex;
   flex-direction: column;

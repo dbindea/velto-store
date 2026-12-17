@@ -64,7 +64,16 @@
       </label>
     </div>
 
-    <div class="filter-row">
+    <!--
+      ⚠️ **Estas dos parejas NO se parten en móvil, y las de arriba sí.** Lo
+      que decide es lo que cabe dentro: un cliente es «Marius Ionescu Pavel» y
+      un coche «Dacia Duster · 1234JKL», y un `<select>` no puede partir su
+      propia etiqueta —o cabe, o se corta—. Un estado («Entregada») y una fecha
+      («17/12/2026») miden lo que miden, así que a media pantalla caben enteros
+      y ahorran cuatro filas de desplazamiento en el móvil, que es donde se
+      trabaja. Lo pidió Dorel el 17 de diciembre de 2026.
+    -->
+    <div class="filter-row filter-row--pair">
       <label class="filter">
         <span class="filter-label">{{ 'reservations.filters.status' | translate }}</span>
         <select
@@ -90,7 +99,7 @@
       </label>
     </div>
 
-    <div class="filter-row">
+    <div class="filter-row filter-row--pair">
       <label class="filter">
         <span class="filter-label">{{ 'common.from' | translate }}</span>
         <input

@@ -1430,7 +1430,7 @@
     "filters": {
       "client": "Cliente",
       "vehicle": "Coche",
-      "status": "Estado",
+      "status": "Estado reserva",
       "paymentStatus": "Estado de pago",
       "datesHint": "Salen las reservas que tocan ese rango, aunque empiecen antes o terminen después.",
       "loadedOnly": "Se filtra sobre las reservas cargadas. Si falta alguna antigua, pulsa «Cargar más».",

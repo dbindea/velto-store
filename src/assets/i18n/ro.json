@@ -1430,7 +1430,7 @@
     "filters": {
       "client": "Client",
       "vehicle": "Mașină",
-      "status": "Stare",
+      "status": "Stare rezervare",
       "paymentStatus": "Stare plată",
       "datesHint": "Apar rezervările care se suprapun cu intervalul, chiar dacă încep mai devreme sau se termină mai târziu.",
       "loadedOnly": "Se filtrează peste rezervările deja încărcate. Dacă lipsește una mai veche, apasă «Încarcă mai multe».",

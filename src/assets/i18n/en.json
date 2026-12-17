@@ -1430,7 +1430,7 @@
     "filters": {
       "client": "Client",
       "vehicle": "Car",
-      "status": "Status",
+      "status": "Reservation status",
       "paymentStatus": "Payment status",
       "datesHint": "Shows reservations that overlap that range, even if they start before or end after.",
       "loadedOnly": "Filtering over the reservations already loaded. If an older one is missing, tap «Load more».",
